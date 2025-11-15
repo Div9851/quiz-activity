@@ -1,0 +1,475 @@
+import { useEffect, useState } from "react";
+import { DiscordSDK } from "@discord/embedded-app-sdk";
+import { useGameWebSocket } from "./hooks/useGameWebSocket";
+import { useProgressiveText } from "./hooks/useProgressiveText";
+import { GameSettingsPanel } from "./components/GameSettings";
+import type { SerializedGameRoom, GameSettings } from "./types";
+
+function App() {
+  const [discordSdk, setDiscordSdk] = useState<DiscordSDK | null>(null);
+  const [auth, setAuth] = useState<{
+    access_token: string;
+    user: { username: string; id: string; avatar: string };
+  } | null>(null);
+  const [gameState, setGameState] = useState<SerializedGameRoom | null>(null);
+  const [answer, setAnswer] = useState("");
+
+  // Discord SDK初期化
+  useEffect(() => {
+    const setupDiscord = async () => {
+      const sdk = new DiscordSDK(import.meta.env.VITE_DISCORD_CLIENT_ID);
+      await sdk.ready();
+
+      setDiscordSdk(sdk);
+
+      // Authenticate with Discord
+      const { code } = await sdk.commands.authorize({
+        client_id: import.meta.env.VITE_DISCORD_CLIENT_ID,
+        response_type: "code",
+        state: "",
+        prompt: "none",
+        scope: ["identify", "guilds"],
+      });
+
+      // Exchange code for access token via backend
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL.replace("ws://", "http://").replace(
+          "wss://",
+          "https://"
+        )}/api/token`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ code }),
+        }
+      );
+
+      const { access_token } = await response.json();
+
+      // Get user info
+      const userResponse = await fetch("https://discord.com/api/users/@me", {
+        headers: { Authorization: `Bearer ${access_token}` },
+      });
+      const user = await userResponse.json();
+
+      setAuth({ access_token, user });
+    };
+
+    setupDiscord();
+  }, []);
+
+  // WebSocket接続（authとdiscordSdkが揃ってからjoin）
+  const { isConnected, sendMessage } = useGameWebSocket({
+    guildId: discordSdk?.guildId ?? undefined,
+    channelId: discordSdk?.channelId ?? undefined,
+    userId: auth?.user.id,
+    username: auth?.user.username,
+    avatarUrl: auth?.user.avatar
+      ? `https://cdn.discordapp.com/avatars/${auth.user.id}/${auth.user.avatar}.png`
+      : undefined,
+    onStateUpdate: setGameState,
+  });
+
+  // 問題文の段階表示
+  const { displayedText, isComplete } = useProgressiveText({
+    fullText: gameState?.currentQuestion?.text || "",
+    startTime: gameState?.currentQuestion?.questionStartTime || 0,
+    charInterval: gameState?.settings.charInterval || 100,
+    isActive: gameState?.state === "READING_QUESTION",
+  });
+
+  // ANSWERING状態から別の状態に変わった時に解答をクリア
+  useEffect(() => {
+    if (gameState?.state !== "ANSWERING") {
+      setAnswer("");
+    }
+  }, [gameState?.state]);
+
+  // 問題完全表示後の残り時間計算
+  const [timeoutProgress, setTimeoutProgress] = useState(100);
+  useEffect(() => {
+    if (
+      !isComplete ||
+      gameState?.state !== "READING_QUESTION" ||
+      !gameState?.currentQuestion
+    ) {
+      setTimeoutProgress(100);
+      return;
+    }
+
+    const questionTimeout = gameState.settings.questionTimeout;
+    const fullTextTime =
+      (gameState.currentQuestion.text.length *
+        gameState.settings.charInterval) /
+      1000;
+    const startTime = gameState.currentQuestion.questionStartTime / 1000;
+    const timeoutStartTime = startTime + fullTextTime;
+
+    const updateProgress = () => {
+      const now = Date.now() / 1000;
+      const elapsed = now - timeoutStartTime;
+      const remaining = Math.max(0, questionTimeout / 1000 - elapsed);
+      const progress = (remaining / (questionTimeout / 1000)) * 100;
+      setTimeoutProgress(progress);
+    };
+
+    updateProgress();
+    const interval = setInterval(updateProgress, 100);
+    return () => clearInterval(interval);
+  }, [
+    isComplete,
+    gameState?.state,
+    gameState?.currentQuestion,
+    gameState?.settings,
+  ]);
+
+  if (!auth) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <h1>Loading...</h1>
+      </div>
+    );
+  }
+
+  if (!gameState) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <h1>Connecting to game...</h1>
+      </div>
+    );
+  }
+
+  const currentPlayer = gameState.players.find(
+    (p) => p.userId === auth.user.id
+  );
+  const isHost = gameState.hostId === auth.user.id;
+
+  // 早押しボタン
+  const handleBuzz = (userId?: string) => {
+    if (!userId) {
+      console.error("userId is not set");
+      return;
+    }
+    sendMessage({ type: "buzz", userId });
+  };
+
+  // 解答送信
+  const handleSubmitAnswer = (userId?: string) => {
+    if (!userId) {
+      console.error("userId is not set");
+      return;
+    }
+    if (answer.trim()) {
+      sendMessage({
+        type: "submit_answer",
+        userId,
+        answer: answer.trim(),
+      });
+    }
+  };
+
+  // ゲーム開始
+  const handleStartGame = (userId?: string) => {
+    if (!userId) {
+      console.error("userId is not set");
+      return;
+    }
+    sendMessage({ type: "start_game", userId });
+  };
+
+  // もう一度プレイ
+  const handleRestartGame = () => {
+    sendMessage({ type: "restart_game" });
+  };
+
+  // 設定変更
+  const handleUpdateSettings = (
+    newSettings: Partial<GameSettings>,
+    userId?: string
+  ) => {
+    if (!userId) {
+      console.error("userId is not set");
+      return;
+    }
+    sendMessage({ type: "update_settings", userId, settings: newSettings });
+  };
+
+  return (
+    <div style={{ padding: "20px", maxWidth: "800px", margin: "0 auto" }}>
+      <h1>早押しクイズ</h1>
+
+      {/* 接続状態 */}
+      <div
+        style={{ marginBottom: "20px", color: isConnected ? "green" : "red" }}
+      >
+        {isConnected ? "✓ Connected" : "✗ Disconnected"}
+      </div>
+
+      {/* プレイヤーリスト */}
+      <div
+        style={{
+          marginBottom: "20px",
+          padding: "10px",
+          border: "1px solid #ccc",
+          borderRadius: "5px",
+        }}
+      >
+        <h3>プレイヤー ({gameState.players.length})</h3>
+        {gameState.players.map((player) => (
+          <div
+            key={player.userId}
+            style={{
+              padding: "5px",
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+            }}
+          >
+            <img
+              src={player.avatarUrl}
+              alt={player.username}
+              style={{ width: "30px", height: "30px", borderRadius: "50%" }}
+            />
+            <span>{player.username}</span>
+            {player.userId === gameState.hostId && <span>👑</span>}
+            {player.isDisqualified && (
+              <span style={{ color: "red" }}>❌失格</span>
+            )}
+            <span style={{ marginLeft: "auto" }}>
+              ✓{player.correctCount} ✗{player.wrongCount}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* ゲーム状態: WAITING */}
+      {gameState.state === "WAITING" && (
+        <div>
+          <h2>待機中...</h2>
+
+          {/* ゲーム設定（ホスト専用） */}
+          <GameSettingsPanel
+            settings={gameState.settings}
+            onUpdate={(settings) =>
+              handleUpdateSettings(settings, currentPlayer?.userId)
+            }
+            isHost={isHost}
+          />
+
+          {isHost ? (
+            <button
+              onClick={() => handleStartGame(currentPlayer?.userId)}
+              style={{
+                padding: "10px 20px",
+                fontSize: "16px",
+                cursor: "pointer",
+              }}
+            >
+              ゲーム開始
+            </button>
+          ) : (
+            <p>ホストがゲームを開始するのを待っています...</p>
+          )}
+        </div>
+      )}
+
+      {/* ゲーム状態: QUESTION_INTRO */}
+      {gameState.state === "QUESTION_INTRO" && (
+        <div
+          className="scale-in"
+          style={{
+            textAlign: "center",
+            padding: "50px",
+            fontSize: "48px",
+            fontWeight: "bold",
+            color: "#646cff",
+          }}
+        >
+          問題
+        </div>
+      )}
+
+      {/* ゲーム状態: READING_QUESTION */}
+      {gameState.state === "READING_QUESTION" && gameState.currentQuestion && (
+        <div className="fade-in">
+          <h2>問題 {gameState.questionCount + 1}</h2>
+          {/* 進捗バー */}
+          <div style={{ marginBottom: "20px" }}>
+            <div
+              style={{
+                width: "100%",
+                height: "8px",
+                backgroundColor: "#333",
+                borderRadius: "4px",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${isComplete ? timeoutProgress : 100}%`,
+                  height: "100%",
+                  backgroundColor: "#646cff",
+                  transition: "width 0.1s linear",
+                }}
+              />
+            </div>
+          </div>
+          {/* 問題文 */}
+          <div
+            style={{
+              fontSize: "20px",
+              padding: "20px",
+              border: "2px solid #333",
+              borderRadius: "10px",
+              minHeight: "100px",
+              fontFamily: "monospace",
+              backgroundColor: "#1a1a2e",
+            }}
+          >
+            {displayedText}
+            <span
+              style={{
+                display: "inline-block",
+                width: "2px",
+                height: "1em",
+                backgroundColor: "#333",
+                marginLeft: "2px",
+                animation: "blink 1s infinite",
+              }}
+            />
+          </div>
+          <div style={{ marginTop: "20px" }}>
+            <button
+              onClick={() => handleBuzz(currentPlayer?.userId)}
+              disabled={currentPlayer?.isDisqualified}
+            >
+              解答する
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ゲーム状態: ANSWERING */}
+      {gameState.state === "ANSWERING" && gameState.currentQuestion && (
+        <div>
+          <h2>解答中...</h2>
+          <div
+            style={{
+              fontSize: "20px",
+              padding: "20px",
+              border: "2px solid #333",
+              borderRadius: "10px",
+            }}
+          >
+            {gameState.currentQuestion.text}
+          </div>
+          {gameState.answeringPlayer === auth.user.id ? (
+            <div style={{ marginTop: "20px" }}>
+              <input
+                type="text"
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && e.ctrlKey) {
+                    handleSubmitAnswer(currentPlayer?.userId);
+                  }
+                }}
+                placeholder="答えを入力... (Ctrl+Enterで送信)"
+                style={{ padding: "10px", fontSize: "18px", width: "300px" }}
+                autoFocus
+              />
+              <button
+                onClick={() => handleSubmitAnswer}
+                style={{
+                  marginLeft: "10px",
+                  padding: "10px 20px",
+                  fontSize: "18px",
+                }}
+              >
+                送信
+              </button>
+            </div>
+          ) : (
+            <p style={{ marginTop: "20px", fontSize: "18px" }}>
+              {
+                gameState.players.find(
+                  (p) => p.userId === gameState.answeringPlayer
+                )?.username
+              }
+              さんが解答中...
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* ゲーム状態: RESULT */}
+      {gameState.state === "RESULT" && gameState.lastResult && (
+        <div
+          className="scale-in"
+          style={{ textAlign: "center", padding: "30px" }}
+        >
+          <h2
+            style={{
+              fontSize: "48px",
+              color:
+                gameState.lastResult.status === "correct"
+                  ? "#4ade80"
+                  : "#f87171",
+              textShadow: "0 2px 10px rgba(0,0,0,0.3)",
+            }}
+          >
+            {gameState.lastResult.status === "correct" && "⭕ 正解"}
+            {gameState.lastResult.status === "incorrect" && "❌ 不正解"}
+            {gameState.lastResult.status === "answer_timeout" && "時間切れ"}
+            {gameState.lastResult.status === "question_timeout" && "時間切れ"}
+          </h2>
+          <p style={{ fontSize: "24px" }}>
+            正解: {gameState.lastResult.answer}
+          </p>
+        </div>
+      )}
+
+      {/* ゲーム状態: FINISHED */}
+      {gameState.state === "FINISHED" && (
+        <div
+          className="fade-in"
+          style={{ textAlign: "center", padding: "30px" }}
+        >
+          <h2 style={{ fontSize: "48px", marginBottom: "20px" }}>
+            🏆 ゲーム終了！
+          </h2>
+          {gameState.winners.length > 0 ? (
+            <div>
+              <h3>優勝{gameState.winners.length > 1 && "（同点）"}</h3>
+              {gameState.winners.map((winner) => (
+                <div
+                  key={winner.userId}
+                  style={{ fontSize: "24px", padding: "10px" }}
+                >
+                  🎉 {winner.username} - ✓{winner.correctCount} ✗
+                  {winner.wrongCount}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p>勝者なし</p>
+          )}
+          <button
+            onClick={handleRestartGame}
+            style={{
+              marginTop: "20px",
+              padding: "10px 20px",
+              fontSize: "18px",
+            }}
+          >
+            もう一度プレイ
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

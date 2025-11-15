@@ -1,0 +1,147 @@
+// 早押しクイズ - メインエントリーポイント
+
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { GameRoom } from "./game-room";
+import type { Env } from "./types";
+
+type DiscordTokenResponse = {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  refresh_token: string;
+  scope: string;
+};
+
+const app = new Hono<{ Bindings: Env }>();
+
+// ========================================
+// WebSocket接続エンドポイント（CORSより前に定義）
+// ========================================
+
+app.get("/game/:guildId/:channelId", async (c) => {
+  const guildId = c.req.param("guildId");
+  const channelId = c.req.param("channelId");
+
+  // roomId を作成
+  const roomId = `${guildId}:${channelId}`;
+
+  // Durable Object IDを取得
+  const id = c.env.GAME_ROOM.idFromName(roomId);
+  const stub = c.env.GAME_ROOM.get(id);
+
+  // WebSocketアップグレードリクエストを作成
+  const url = new URL(c.req.url);
+  url.searchParams.set("roomId", roomId);
+
+  const upgradeRequest = new Request(url.toString(), {
+    headers: c.req.raw.headers,
+  });
+
+  // Durable Objectにリクエストを転送
+  return stub.fetch(upgradeRequest);
+});
+
+// ========================================
+// CORS設定（WebSocket以外のエンドポイント用）
+// ========================================
+
+app.use(
+  "/*",
+  cors({
+    origin: "*", // 本番環境では適切なドメインを設定
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+// ========================================
+// ヘルスチェック
+// ========================================
+
+app.get("/", (c) => {
+  return c.json({
+    message: "Quiz Activity Backend API",
+    version: "1.0.0",
+    status: "ok",
+  });
+});
+
+// ========================================
+// Discord OAuth2トークン交換
+// ========================================
+
+app.post("/api/token", async (c) => {
+  try {
+    const { code } = await c.req.json();
+
+    if (!code) {
+      return c.json({ error: "Code is required" }, 400);
+    }
+
+    const clientId = c.env.DISCORD_CLIENT_ID;
+    const clientSecret = c.env.DISCORD_CLIENT_SECRET;
+
+    if (!clientId || !clientSecret) {
+      return c.json({ error: "Discord credentials not configured" }, 500);
+    }
+
+    const params = new URLSearchParams();
+    params.append("client_id", clientId);
+    params.append("client_secret", clientSecret);
+    params.append("grant_type", "authorization_code");
+    params.append("code", code);
+
+    const response = await fetch("https://discord.com/api/oauth2/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: params,
+    });
+
+    const data = (await response.json()) as DiscordTokenResponse;
+
+    if (!response.ok) {
+      return c.json({ error: "Failed to exchange token", details: data }, 400);
+    }
+
+    return c.json({
+      access_token: data.access_token,
+      token_type: data.token_type,
+      expires_in: data.expires_in,
+      refresh_token: data.refresh_token,
+      scope: data.scope,
+    });
+  } catch (error) {
+    console.error("Token exchange error:", error);
+    return c.json({ error: "Internal server error" }, 500);
+  }
+});
+
+// ========================================
+// 問題取得（デバッグ用）
+// ========================================
+
+app.get("/api/questions", async (c) => {
+  try {
+    const result = await c.env.DB.prepare(
+      "SELECT id, question_text, answer FROM questions LIMIT 10"
+    ).all();
+
+    return c.json({
+      success: true,
+      questions: result.results,
+    });
+  } catch (error) {
+    console.error("Failed to fetch questions:", error);
+    return c.json({ error: "Failed to fetch questions" }, 500);
+  }
+});
+
+// ========================================
+// エクスポート
+// ========================================
+
+export default app;
+export { GameRoom };

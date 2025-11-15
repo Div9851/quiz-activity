@@ -1,0 +1,5 @@
+# Discord Application Credentials
+# Get these from https://discord.com/developers/applications
+DISCORD_CLIENT_ID=your_discord_client_id_here
+DISCORD_CLIENT_SECRET=your_discord_client_secret_here
+DISCORD_PUBLIC_KEY=your_discord_public_key_here

@@ -1,0 +1,30 @@
+{
+  "name": "quiz-activity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord Activity Quiz Application",
+  "scripts": {
+    "dev:client": "pnpm --filter client dev",
+    "dev:backend": "pnpm --filter backend dev",
+    "dev": "pnpm run dev:client & pnpm run dev:backend",
+    "build:client": "pnpm --filter client build",
+    "build:backend": "pnpm --filter backend build",
+    "build": "pnpm run build:client && pnpm run build:backend",
+    "deploy:client": "pnpm --filter client deploy",
+    "deploy:backend": "pnpm --filter backend deploy",
+    "lint": "pnpm --filter \"*\" lint",
+    "type-check": "pnpm --filter \"*\" type-check"
+  },
+  "keywords": [
+    "discord",
+    "activity",
+    "quiz",
+    "cloudflare"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}
