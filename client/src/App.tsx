@@ -12,7 +12,6 @@ function App() {
     user: { username: string; id: string; avatar: string };
   } | null>(null);
   const [gameState, setGameState] = useState<SerializedGameRoom | null>(null);
-  const [answer, setAnswer] = useState("");
 
   // Discord SDK初期化
   useEffect(() => {
@@ -32,19 +31,13 @@ function App() {
       });
 
       // Exchange code for access token via backend
-      const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL.replace("ws://", "http://").replace(
-          "wss://",
-          "https://"
-        )}/api/token`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ code }),
-        }
-      );
+      const response = await fetch("/api/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ code }),
+      });
 
       const { access_token } = await response.json();
 
@@ -79,13 +72,6 @@ function App() {
     charInterval: gameState?.settings.charInterval || 100,
     isActive: gameState?.state === "READING_QUESTION",
   });
-
-  // ANSWERING状態から別の状態に変わった時に解答をクリア
-  useEffect(() => {
-    if (gameState?.state !== "ANSWERING") {
-      setAnswer("");
-    }
-  }, [gameState?.state]);
 
   // 問題完全表示後の残り時間計算
   const [timeoutProgress, setTimeoutProgress] = useState(100);
@@ -127,7 +113,7 @@ function App() {
 
   if (!auth) {
     return (
-      <div style={{ padding: "20px", textAlign: "center" }}>
+      <div style={{ padding: "20px", paddingTop: "60px", textAlign: "center" }}>
         <h1>Loading...</h1>
       </div>
     );
@@ -135,7 +121,7 @@ function App() {
 
   if (!gameState) {
     return (
-      <div style={{ padding: "20px", textAlign: "center" }}>
+      <div style={{ padding: "20px", paddingTop: "60px", textAlign: "center" }}>
         <h1>Connecting to game...</h1>
       </div>
     );
@@ -153,21 +139,6 @@ function App() {
       return;
     }
     sendMessage({ type: "buzz", userId });
-  };
-
-  // 解答送信
-  const handleSubmitAnswer = (userId?: string) => {
-    if (!userId) {
-      console.error("userId is not set");
-      return;
-    }
-    if (answer.trim()) {
-      sendMessage({
-        type: "submit_answer",
-        userId,
-        answer: answer.trim(),
-      });
-    }
   };
 
   // ゲーム開始
@@ -197,7 +168,14 @@ function App() {
   };
 
   return (
-    <div style={{ padding: "20px", maxWidth: "800px", margin: "0 auto" }}>
+    <div
+      style={{
+        padding: "20px",
+        paddingTop: "60px",
+        maxWidth: "800px",
+        margin: "0 auto",
+      }}
+    >
       <h1>早押しクイズ</h1>
 
       {/* 接続状態 */}
@@ -365,41 +343,80 @@ function App() {
           >
             {gameState.currentQuestion.text}
           </div>
+
+          {/* 解答の進捗状況（全員に表示） */}
+          <div
+            style={{
+              marginTop: "20px",
+              fontSize: "clamp(20px, 4vw, 24px)",
+              textAlign: "center",
+              fontFamily: "monospace",
+            }}
+          >
+            <span style={{ color: "#4ade80", fontWeight: "bold" }}>
+              {gameState.characterSelection?.selectedChars.join("") || ""}
+            </span>
+          </div>
+
           {gameState.answeringPlayer === auth.user.id ? (
+            // 解答プレイヤー：4択ボタンを表示
             <div style={{ marginTop: "20px" }}>
-              <input
-                type="text"
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.ctrlKey) {
-                    handleSubmitAnswer(currentPlayer?.userId);
-                  }
-                }}
-                placeholder="答えを入力... (Ctrl+Enterで送信)"
-                style={{ padding: "10px", fontSize: "18px", width: "300px" }}
-                autoFocus
-              />
-              <button
-                onClick={() => handleSubmitAnswer}
+              <p style={{ fontSize: "18px", marginBottom: "10px" }}>
+                文字を選択してください
+              </p>
+              <div
                 style={{
-                  marginLeft: "10px",
-                  padding: "10px 20px",
-                  fontSize: "18px",
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px",
+                  maxWidth: "400px",
+                  margin: "0 auto",
                 }}
               >
-                送信
-              </button>
+                {gameState.characterSelection?.options.map((char, index) => (
+                  <button
+                    key={index}
+                    onClick={() =>
+                      sendMessage({
+                        type: "select_character",
+                        userId: auth.user.id,
+                        character: char,
+                      })
+                    }
+                    style={{
+                      padding: "20px",
+                      fontSize: "clamp(24px, 6vw, 32px)",
+                      cursor: "pointer",
+                      backgroundColor: "#646cff",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "10px",
+                      transition: "transform 0.1s",
+                    }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.transform = "scale(1.05)")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.transform = "scale(1)")
+                    }
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
-            <p style={{ marginTop: "20px", fontSize: "18px" }}>
-              {
-                gameState.players.find(
-                  (p) => p.userId === gameState.answeringPlayer
-                )?.username
-              }
-              さんが解答中...
-            </p>
+            // 他のプレイヤー：解答者の名前のみ表示
+            <div style={{ marginTop: "20px", textAlign: "center" }}>
+              <p style={{ fontSize: "18px" }}>
+                {
+                  gameState.players.find(
+                    (p) => p.userId === gameState.answeringPlayer
+                  )?.username
+                }
+                さんが解答中...
+              </p>
+            </div>
           )}
         </div>
       )}
@@ -437,9 +454,7 @@ function App() {
           className="fade-in"
           style={{ textAlign: "center", padding: "30px" }}
         >
-          <h2 style={{ fontSize: "48px", marginBottom: "20px" }}>
-            🏆 ゲーム終了！
-          </h2>
+          <h2 style={{ fontSize: "48px", marginBottom: "20px" }}>ゲーム終了</h2>
           {gameState.winners.length > 0 ? (
             <div>
               <h3>優勝{gameState.winners.length > 1 && "（同点）"}</h3>

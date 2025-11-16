@@ -37,16 +37,18 @@ export function GameSettingsPanel({
           alignItems: "center",
         }}
       >
-        <h3 style={{ margin: 0 }}>⚙️ ゲーム設定（ホスト専用）</h3>
+        <h3 style={{ margin: 0, fontSize: "clamp(14px, 3vw, 16px)" }}>
+          ⚙️ ゲーム設定（ホスト専用）
+        </h3>
         <button
           onClick={() => setShowSettings(!showSettings)}
           style={{
             padding: "5px 15px",
-            fontSize: "14px",
+            fontSize: "clamp(12px, 2.5vw, 14px)",
             cursor: "pointer",
           }}
         >
-          {showSettings ? "閉じる" : "設定を変更"}
+          {showSettings ? "閉じる" : "変更"}
         </button>
       </div>
 
@@ -58,30 +60,28 @@ export function GameSettingsPanel({
               style={{
                 display: "block",
                 marginBottom: "5px",
-                fontSize: "14px",
+                fontSize: "clamp(12px, 2.5vw, 14px)",
               }}
             >
               勝利に必要な正答数:
             </label>
-            <input
-              type="number"
-              min="1"
-              max="20"
+            <select
               value={settings.winScore}
-              onChange={(e) =>
-                onUpdate({ winScore: parseInt(e.target.value) || 1 })
-              }
+              onChange={(e) => onUpdate({ winScore: parseInt(e.target.value) })}
               style={{
                 padding: "8px",
-                fontSize: "16px",
-                width: "100px",
+                fontSize: "clamp(14px, 3vw, 16px)",
                 borderRadius: "4px",
                 border: "1px solid #646cff",
                 backgroundColor: "#242424",
                 color: "white",
+                cursor: "pointer",
               }}
-            />
-            <span style={{ marginLeft: "10px", fontSize: "14px" }}>問正解</span>
+            >
+              <option value={3}>3問正解</option>
+              <option value={5}>5問正解</option>
+              <option value={7}>7問正解</option>
+            </select>
           </div>
 
           {/* 失格となる誤答数 */}
@@ -90,32 +90,30 @@ export function GameSettingsPanel({
               style={{
                 display: "block",
                 marginBottom: "5px",
-                fontSize: "14px",
+                fontSize: "clamp(12px, 2.5vw, 14px)",
               }}
             >
               失格となる誤答数:
             </label>
-            <input
-              type="number"
-              min="1"
-              max="10"
+            <select
               value={settings.maxWrongAnswers}
               onChange={(e) =>
-                onUpdate({ maxWrongAnswers: parseInt(e.target.value) || 1 })
+                onUpdate({ maxWrongAnswers: parseInt(e.target.value) })
               }
               style={{
                 padding: "8px",
-                fontSize: "16px",
-                width: "100px",
+                fontSize: "clamp(14px, 3vw, 16px)",
                 borderRadius: "4px",
                 border: "1px solid #646cff",
                 backgroundColor: "#242424",
                 color: "white",
+                cursor: "pointer",
               }}
-            />
-            <span style={{ marginLeft: "10px", fontSize: "14px" }}>
-              問不正解
-            </span>
+            >
+              <option value={1}>1問不正解</option>
+              <option value={3}>3問不正解</option>
+              <option value={5}>5問不正解</option>
+            </select>
           </div>
 
           {/* 問題数の上限 */}
@@ -124,30 +122,30 @@ export function GameSettingsPanel({
               style={{
                 display: "block",
                 marginBottom: "5px",
-                fontSize: "14px",
+                fontSize: "clamp(12px, 2.5vw, 14px)",
               }}
             >
               問題数の上限:
             </label>
-            <input
-              type="number"
-              min="1"
-              max="50"
+            <select
               value={settings.maxQuestions}
               onChange={(e) =>
-                onUpdate({ maxQuestions: parseInt(e.target.value) || 1 })
+                onUpdate({ maxQuestions: parseInt(e.target.value) })
               }
               style={{
                 padding: "8px",
-                fontSize: "16px",
-                width: "100px",
+                fontSize: "clamp(14px, 3vw, 16px)",
                 borderRadius: "4px",
                 border: "1px solid #646cff",
                 backgroundColor: "#242424",
                 color: "white",
+                cursor: "pointer",
               }}
-            />
-            <span style={{ marginLeft: "10px", fontSize: "14px" }}>問</span>
+            >
+              <option value={10}>10問</option>
+              <option value={30}>30問</option>
+              <option value={50}>50問</option>
+            </select>
           </div>
 
           {/* 問題文表示速度 */}
@@ -156,7 +154,7 @@ export function GameSettingsPanel({
               style={{
                 display: "block",
                 marginBottom: "5px",
-                fontSize: "14px",
+                fontSize: "clamp(12px, 2.5vw, 14px)",
               }}
             >
               問題文表示速度:
@@ -168,7 +166,7 @@ export function GameSettingsPanel({
               }
               style={{
                 padding: "8px",
-                fontSize: "16px",
+                fontSize: "clamp(14px, 3vw, 16px)",
                 borderRadius: "4px",
                 border: "1px solid #646cff",
                 backgroundColor: "#242424",
@@ -184,46 +182,13 @@ export function GameSettingsPanel({
             </select>
           </div>
 
-          {/* 解答制限時間 */}
-          <div style={{ marginBottom: "15px" }}>
-            <label
-              style={{
-                display: "block",
-                marginBottom: "5px",
-                fontSize: "14px",
-              }}
-            >
-              解答制限時間:
-            </label>
-            <select
-              value={settings.answerTimeout}
-              onChange={(e) =>
-                onUpdate({ answerTimeout: parseInt(e.target.value) })
-              }
-              style={{
-                padding: "8px",
-                fontSize: "16px",
-                borderRadius: "4px",
-                border: "1px solid #646cff",
-                backgroundColor: "#242424",
-                color: "white",
-                cursor: "pointer",
-              }}
-            >
-              <option value={3000}>3秒</option>
-              <option value={5000}>5秒（標準）</option>
-              <option value={7000}>7秒</option>
-              <option value={10000}>10秒</option>
-            </select>
-          </div>
-
           <div
             style={{
               marginTop: "15px",
               padding: "10px",
               backgroundColor: "#2a2a3e",
               borderRadius: "4px",
-              fontSize: "12px",
+              fontSize: "clamp(10px, 2vw, 12px)",
               color: "#aaa",
             }}
           >

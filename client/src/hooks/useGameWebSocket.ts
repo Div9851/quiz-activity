@@ -7,7 +7,7 @@ import type {
   SerializedGameRoom,
 } from "../types";
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "ws://localhost:8787";
+const BACKEND_URL = location.origin.replace("http", "ws");
 
 type UseGameWebSocketProps = {
   guildId?: string;
@@ -33,6 +33,7 @@ export function useGameWebSocket({
 
   // メッセージ送信関数
   const sendMessage = useCallback((message: ClientMessage) => {
+    console.log("Send message:", JSON.stringify(message));
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(message));
     } else {

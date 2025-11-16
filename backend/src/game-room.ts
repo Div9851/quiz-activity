@@ -11,14 +11,12 @@ import {
 } from "./types";
 
 export class GameRoom {
-  private state: DurableObjectState;
   private env: Env;
   private gameState: GameRoomState;
   private connections: Set<WebSocket>;
   private timers: Map<string, number>; // タイマー管理
 
-  constructor(state: DurableObjectState, env: Env) {
-    this.state = state;
+  constructor(_state: DurableObjectState, env: Env) {
     this.env = env;
     this.connections = new Set();
     this.timers = new Map();
@@ -33,6 +31,7 @@ export class GameRoom {
       currentQuestion: null,
       lastResult: null,
       answeringPlayer: null,
+      characterSelection: null,
       questionCount: 0,
       questionQueue: [],
       winners: [],
@@ -128,8 +127,8 @@ export class GameRoom {
         this.handleBuzz(message.userId);
         break;
 
-      case "submit_answer":
-        this.handleSubmitAnswer(message.userId, message.answer);
+      case "select_character":
+        this.handleSelectCharacter(message.userId, message.character);
         break;
 
       case "restart_game":
@@ -251,7 +250,7 @@ export class GameRoom {
 
       // 問題IDキューを作成
       this.gameState.questionQueue = result.results.map(
-        (row: any) => row.id as number
+        (row) => row.id as number
       );
       this.gameState.questionCount = 0;
 
@@ -278,7 +277,7 @@ export class GameRoom {
     // 問題詳細を取得
     try {
       const result = await this.env.DB.prepare(
-        "SELECT id, question_text, answer FROM questions WHERE id = ?"
+        "SELECT id, question_text, answer, answer_reading FROM questions WHERE id = ?"
       )
         .bind(questionId)
         .first();
@@ -294,6 +293,7 @@ export class GameRoom {
         id: result.id as number,
         text: result.question_text as string,
         answer: result.answer as string,
+        answerReading: result.answer_reading as string,
         introStartTime: now,
         questionStartTime: 0, // まだ設定しない
       };
@@ -371,66 +371,8 @@ export class GameRoom {
     this.gameState.state = "ANSWERING";
     this.gameState.answeringPlayer = userId;
 
-    this.broadcastState();
-
-    // 解答タイムアウトタイマーを設定
-    this.setTimer(
-      "answerTimeout",
-      () => {
-        this.handleAnswerTimeout(userId);
-      },
-      this.gameState.settings.answerTimeout
-    );
-  }
-
-  // ========================================
-  // ゲームロジック - 解答送信
-  // ========================================
-
-  private handleSubmitAnswer(userId: string, answer: string): void {
-    // ANSWERING状態でのみ解答可能
-    if (this.gameState.state !== "ANSWERING") {
-      return;
-    }
-
-    // 解答権を持つプレイヤーのみ解答可能
-    if (this.gameState.answeringPlayer !== userId) {
-      return;
-    }
-
-    // 解答タイムアウトタイマーをクリア
-    this.clearTimer("answerTimeout");
-
-    // 正解判定
-    const player = this.gameState.players.get(userId);
-    if (!player || !this.gameState.currentQuestion) {
-      return;
-    }
-
-    const isCorrect =
-      answer.trim() === this.gameState.currentQuestion.answer.trim();
-
-    if (isCorrect) {
-      player.correctCount++;
-      this.gameState.lastResult = {
-        status: "correct",
-        answer: this.gameState.currentQuestion.answer,
-        playerId: userId,
-      };
-    } else {
-      player.wrongCount++;
-      if (player.wrongCount >= this.gameState.settings.maxWrongAnswers) {
-        player.isDisqualified = true;
-      }
-      this.gameState.lastResult = {
-        status: "incorrect",
-        answer: this.gameState.currentQuestion.answer,
-        playerId: userId,
-      };
-    }
-
-    this.gameState.questionCount++;
-    this.transitionToResult();
+    // 文字選択を開始
+    this.startCharacterSelection(userId);
   }
 
   // ========================================
@@ -446,27 +388,6 @@ export class GameRoom {
       status: "question_timeout",
       answer: this.gameState.currentQuestion.answer,
       playerId: null,
-    };
-
-    this.gameState.questionCount++;
-    this.transitionToResult();
-  }
-
-  private handleAnswerTimeout(userId: string): void {
-    const player = this.gameState.players.get(userId);
-    if (!player || !this.gameState.currentQuestion) {
-      return;
-    }
-
-    player.wrongCount++;
-    if (player.wrongCount >= this.gameState.settings.maxWrongAnswers) {
-      player.isDisqualified = true;
-    }
-
-    this.gameState.lastResult = {
-      status: "answer_timeout",
-      answer: this.gameState.currentQuestion.answer,
-      playerId: userId,
     };
 
     this.gameState.questionCount++;
@@ -589,6 +510,189 @@ export class GameRoom {
   }
 
   // ========================================
+  // ゲームロジック - 文字選択
+  // ========================================
+
+  private startCharacterSelection(userId: string): void {
+    if (!this.gameState.currentQuestion) return;
+
+    const answerReading = this.gameState.currentQuestion.answerReading;
+    const firstChar = answerReading[0];
+    const options = this.generateCharacterOptions(firstChar);
+
+    this.gameState.characterSelection = {
+      charIndex: 0,
+      selectedChars: [],
+      timeoutDeadline: Date.now() + 3000, // 3秒後
+      options,
+    };
+
+    this.broadcastState();
+
+    // 3秒のタイマー設定
+    this.setTimer(
+      "characterTimeout",
+      () => {
+        this.handleCharacterTimeout(userId);
+      },
+      3000
+    );
+  }
+
+  private handleSelectCharacter(userId: string, character: string): void {
+    // ANSWERING状態でのみ有効
+    if (this.gameState.state !== "ANSWERING") return;
+
+    // 解答権を持つプレイヤーのみ
+    if (this.gameState.answeringPlayer !== userId) return;
+
+    // characterSelection が存在することを確認
+    if (!this.gameState.characterSelection || !this.gameState.currentQuestion)
+      return;
+
+    const { charIndex, selectedChars } = this.gameState.characterSelection;
+    const answerReading = this.gameState.currentQuestion.answerReading;
+    const correctChar = answerReading[charIndex];
+
+    // タイマークリア
+    this.clearTimer("characterTimeout");
+
+    // 正誤判定
+    if (character !== correctChar) {
+      // 不正解 → RESULT へ
+      this.handleIncorrectCharacter(userId);
+      return;
+    }
+
+    // 正解 → 次の文字へ
+    const newSelectedChars = [...selectedChars, character];
+
+    if (newSelectedChars.length === answerReading.length) {
+      // 全文字正解 → RESULT へ
+      this.handleCorrectAnswer(userId);
+      return;
+    }
+
+    // 次の文字の選択肢を生成
+    const nextChar = answerReading[newSelectedChars.length];
+    const nextOptions = this.generateCharacterOptions(nextChar);
+
+    this.gameState.characterSelection = {
+      charIndex: newSelectedChars.length,
+      selectedChars: newSelectedChars,
+      timeoutDeadline: Date.now() + 3000,
+      options: nextOptions,
+    };
+
+    this.broadcastState();
+
+    // 次の文字のタイマー設定
+    this.setTimer(
+      "characterTimeout",
+      () => {
+        this.handleCharacterTimeout(userId);
+      },
+      3000
+    );
+  }
+
+  private handleCharacterTimeout(userId: string): void {
+    // タイムアウト → 誤答扱い
+    this.handleIncorrectCharacter(userId);
+  }
+
+  private handleIncorrectCharacter(userId: string): void {
+    const player = this.gameState.players.get(userId);
+    if (!player || !this.gameState.currentQuestion) return;
+
+    player.wrongCount++;
+    if (player.wrongCount >= this.gameState.settings.maxWrongAnswers) {
+      player.isDisqualified = true;
+    }
+
+    this.gameState.lastResult = {
+      status: "incorrect",
+      answer: this.gameState.currentQuestion.answer,
+      playerId: userId,
+    };
+
+    this.gameState.characterSelection = null;
+    this.gameState.questionCount++;
+    this.transitionToResult();
+  }
+
+  private handleCorrectAnswer(userId: string): void {
+    const player = this.gameState.players.get(userId);
+    if (!player || !this.gameState.currentQuestion) return;
+
+    player.correctCount++;
+
+    this.gameState.lastResult = {
+      status: "correct",
+      answer: this.gameState.currentQuestion.answer,
+      playerId: userId,
+    };
+
+    this.gameState.characterSelection = null;
+    this.gameState.questionCount++;
+    this.transitionToResult();
+  }
+
+  private generateCharacterOptions(correctChar: string): string[] {
+    // 文字種を判定
+    const charType = this.getCharacterType(correctChar);
+
+    // 文字種ごとの候補リスト
+    const candidates = this.getCharacterCandidates(charType);
+
+    // 正解文字を除外
+    const wrongCandidates = candidates.filter((c) => c !== correctChar);
+
+    // ランダムに3つ選択
+    const shuffled = wrongCandidates.sort(() => Math.random() - 0.5);
+    const wrong3 = shuffled.slice(0, 3);
+
+    // 正解文字と合わせて4つ、シャッフル
+    const options = [...wrong3, correctChar].sort(() => Math.random() - 0.5);
+
+    return options;
+  }
+
+  private getCharacterType(
+    char: string
+  ): "katakana" | "hiragana" | "alphabet" | "number" | "other" {
+    const code = char.charCodeAt(0);
+
+    if (code >= 0x30a0 && code <= 0x30ff) return "katakana"; // カタカナ
+    if (code >= 0x3040 && code <= 0x309f) return "hiragana"; // ひらがな
+    if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a))
+      return "alphabet"; // A-Z, a-z
+    if (code >= 0x30 && code <= 0x39) return "number"; // 0-9
+
+    return "other";
+  }
+
+  private getCharacterCandidates(charType: string): string[] {
+    switch (charType) {
+      case "katakana":
+        return "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン".split(
+          ""
+        );
+      case "hiragana":
+        return "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん".split(
+          ""
+        );
+      case "alphabet":
+        return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+      case "number":
+        return "0123456789".split("");
+      default:
+        // その他の文字（記号など）は適当な候補を返す
+        return ["＋", "－", "×", "÷", "＝", "？", "！", "・"];
+    }
+  }
+
+  // ========================================
   // タイマー管理
   // ========================================
 
@@ -644,6 +748,7 @@ export class GameRoom {
       currentQuestion: this.gameState.currentQuestion,
       lastResult: this.gameState.lastResult,
       answeringPlayer: this.gameState.answeringPlayer,
+      characterSelection: this.gameState.characterSelection,
       questionCount: this.gameState.questionCount,
       questionQueue: this.gameState.questionQueue,
       winners: this.gameState.winners,

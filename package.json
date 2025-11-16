@@ -10,8 +10,8 @@
     "build:client": "pnpm --filter client build",
     "build:backend": "pnpm --filter backend build",
     "build": "pnpm run build:client && pnpm run build:backend",
-    "deploy:client": "pnpm --filter client deploy",
-    "deploy:backend": "pnpm --filter backend deploy",
+    "deploy:client": "pnpm --filter client run deploy",
+    "deploy:backend": "pnpm --filter backend run deploy",
     "lint": "pnpm --filter \"*\" lint",
     "type-check": "pnpm --filter \"*\" type-check"
   },

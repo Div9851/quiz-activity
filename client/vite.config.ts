@@ -13,6 +13,17 @@ export default defineConfig({
     hmr: {
       clientPort: 5173,
     },
+    proxy: {
+      "/api": {
+        target: "http://localhost:8787",
+        changeOrigin: true,
+      },
+      "/game": {
+        target: "http://localhost:8787",
+        changeOrigin: true,
+        ws: true,
+      },
+    },
   },
   build: {
     outDir: "dist",

@@ -110,8 +110,8 @@ pnpm wrangler d1 create quiz-activity-db-prod
 # → database_id を wrangler.toml の production セクションに設定
 
 # スキーマとデータを適用
-pnpm wrangler d1 execute quiz-activity-db-prod --file=schema.sql
-pnpm wrangler d1 execute quiz-activity-db-prod --file=seed.sql
+pnpm wrangler d1 execute quiz-activity-db-prod --env=production --file=schema.sql
+pnpm wrangler d1 execute quiz-activity-db-prod --env=production --file=seed.sql
 
 # デプロイ
 pnpm deploy

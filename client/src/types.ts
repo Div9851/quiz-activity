@@ -31,23 +31,21 @@ export type Player = {
 // ========================================
 
 export type GameSettings = {
-  winScore: number; // 勝利に必要な正答数（デフォルト: 3）
+  winScore: number; // 勝利に必要な正答数（デフォルト: 5）
   maxWrongAnswers: number; // 失格となる誤答数（デフォルト: 3）
-  maxQuestions: number; // 問題数の上限（デフォルト: 10）
+  maxQuestions: number; // 問題数の上限（デフォルト: 30）
   questionIntroDuration: number; // 「問題」の表示時間（ミリ秒、デフォルト: 1500）
   charInterval: number; // 1文字の表示間隔（ミリ秒、デフォルト: 100）
-  questionTimeout: number; // 問題完全表示後の待機時間（ミリ秒、デフォルト: 10000）
-  answerTimeout: number; // 解答制限時間（ミリ秒、デフォルト: 5000）
+  questionTimeout: number; // 問題完全表示後の待機時間（ミリ秒、デフォルト: 3000）
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  winScore: 3,
+  winScore: 5,
   maxWrongAnswers: 3,
-  maxQuestions: 10,
+  maxQuestions: 30,
   questionIntroDuration: 1500,
   charInterval: 100,
   questionTimeout: 3000,
-  answerTimeout: 5000,
 };
 
 // ========================================
@@ -57,9 +55,21 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export type Question = {
   id: number;
   text: string; // 問題文
-  answer: string; // 正解
+  answer: string; // 正解（表示用）
+  answerReading: string; // 正解の読み（カタカナ、ひらがな等）
   introStartTime: number; // 「問題」表示開始時刻（Unix timestamp）
   questionStartTime: number; // 問題文表示開始時刻（Unix timestamp）
+};
+
+// ========================================
+// 文字選択
+// ========================================
+
+export type CharacterSelection = {
+  charIndex: number; // 現在何文字目か（0-based）
+  selectedChars: string[]; // これまでに選択された文字
+  timeoutDeadline: number; // 現在の文字のタイムアウト時刻（Unix timestamp）
+  options: string[]; // 現在の4択（順序も含む）
 };
 
 // ========================================
@@ -79,11 +89,33 @@ export type AnswerResult = {
 };
 
 // ========================================
+// ゲームルーム（内部状態）
+// ========================================
+
+export type GameRoomState = {
+  roomId: string; // `${guildId}:${channelId}`
+  state: GameState; // 現在の状態
+  players: Map<string, Player>; // プレイヤー一覧（key: userId）
+  hostId: string | null; // ホストのユーザーID（最初に入室したプレイヤー）
+  settings: GameSettings; // ゲーム設定
+  currentQuestion: Question | null; // 現在の問題
+  lastResult: AnswerResult | null; // 前回の解答結果
+  answeringPlayer: string | null; // 現在解答中のプレイヤーID
+  characterSelection: CharacterSelection | null; // 文字選択の状態
+  questionCount: number; // 出題済みの問題数
+  questionQueue: number[]; // 出題予定の問題IDキュー
+  winners: Player[]; // 勝者リスト（FINISHED時、同点の場合は複数）
+};
+
+// ========================================
 // WebSocketメッセージ型
 // ========================================
 
 // クライアント → サーバー
 export type ClientMessage =
+  | {
+      type: "init";
+    }
   | {
       type: "join";
       userId: string;
@@ -108,9 +140,9 @@ export type ClientMessage =
       userId: string;
     }
   | {
-      type: "submit_answer";
+      type: "select_character";
       userId: string;
-      answer: string;
+      character: string;
     }
   | {
       type: "restart_game";
@@ -132,7 +164,18 @@ export type SerializedGameRoom = {
   currentQuestion: Question | null;
   lastResult: AnswerResult | null;
   answeringPlayer: string | null;
+  characterSelection: CharacterSelection | null; // 文字選択の状態
   questionCount: number;
   questionQueue: number[];
   winners: Player[];
+};
+
+// ========================================
+// Cloudflare Workers の環境型
+// ========================================
+
+export type Env = {
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  DISCORD_PUBLIC_KEY?: string;
 };

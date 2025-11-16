@@ -8,6 +8,11 @@ bindings = [
   { name = "GAME_ROOM", class_name = "GameRoom" }
 ]
 
+# Durable Objects Migrations
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
 # D1 Database
 [[d1_databases]]
 binding = "DB"
@@ -18,20 +23,3 @@ database_id = "30d355b2-0fbc-4535-8b59-1735484ca5c6"  # wrangler d1 create ã‚³ãƒ
 # DISCORD_CLIENT_ID
 # DISCORD_CLIENT_SECRET
 # DISCORD_PUBLIC_KEY
-
-[env.production]
-name = "quiz-activity-backend"
-workers_dev = false
-
-[[env.production.d1_databases]]
-binding = "DB"
-database_name = "quiz-activity-db"
-database_id = "30d355b2-0fbc-4535-8b59-1735484ca5c6"
-
-[[env.production.durable_objects.bindings]]
-name = "GAME_ROOM"
-class_name = "GameRoom"
-
-[[env.production.routes]]
-pattern = "api.your-domain.com/*"
-zone_name = "your-domain.com"
