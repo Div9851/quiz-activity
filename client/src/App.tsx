@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 import { useGameWebSocket } from "./hooks/useGameWebSocket";
 import { useProgressiveText } from "./hooks/useProgressiveText";
 import { GameSettingsPanel } from "./components/GameSettings";
-import type { SerializedGameRoom, GameSettings } from "./types";
+import type {
+  SerializedGameRoom,
+  GameSettings,
+  GameState,
+  AnswerResultStatus,
+} from "./types";
 
 function App() {
   const [discordSdk, setDiscordSdk] = useState<DiscordSDK | null>(null);
@@ -71,6 +76,51 @@ function App() {
     charInterval: gameState?.settings.charInterval || 100,
     isActive: gameState?.state === "READING_QUESTION",
   });
+
+  // 状態変化を監視してSEを再生
+  const prevStateRef = useRef<GameState | null>(null);
+
+  useEffect(() => {
+    if (!gameState) return;
+
+    const currentState = gameState.state;
+    const prevState = prevStateRef.current;
+
+    // 状態が変わった場合のみSEを再生
+    if (currentState !== prevState) {
+      playSound(currentState, gameState.lastResult?.status);
+    }
+
+    prevStateRef.current = currentState;
+  }, [gameState, gameState?.state, gameState?.lastResult?.status]);
+
+  // 音声再生関数
+  const playSound = (state: GameState, resultStatus?: AnswerResultStatus) => {
+    let soundFile: string | null = null;
+
+    switch (state) {
+      case "QUESTION_INTRO":
+        soundFile = "/sounds/question-intro.mp3";
+        break;
+      case "ANSWERING":
+        soundFile = "/sounds/answering.mp3";
+        break;
+      case "RESULT":
+        soundFile =
+          resultStatus === "correct"
+            ? "/sounds/result-correct.mp3"
+            : "/sounds/result-wrong.mp3";
+        break;
+      case "FINISHED":
+        soundFile = "/sounds/finished.mp3";
+        break;
+    }
+
+    if (soundFile) {
+      const audio = new Audio(soundFile);
+      audio.play().catch((err) => console.error("Failed to play sound:", err));
+    }
+  };
 
   // 問題完全表示後の残り時間計算
   const [timeoutProgress, setTimeoutProgress] = useState(100);
