@@ -10,6 +10,136 @@ import type {
   AnswerResultStatus,
 } from "./types";
 
+// 早押しボタンコンポーネント
+function BuzzerButton({
+  onClick,
+  disabled,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  const [isPressed, setIsPressed] = useState(false);
+
+  return (
+    <div
+      style={{
+        marginTop: "20px",
+        display: "flex",
+        justifyContent: "center",
+      }}
+    >
+      <div
+        onMouseDown={() => !disabled && setIsPressed(true)}
+        onMouseUp={() => setIsPressed(false)}
+        onMouseLeave={() => setIsPressed(false)}
+        onTouchStart={() => !disabled && setIsPressed(true)}
+        onTouchEnd={() => setIsPressed(false)}
+        onClick={() => {
+          if (!disabled) {
+            onClick();
+          }
+        }}
+        style={{
+          width: "150px",
+          height: "150px",
+          position: "relative",
+          cursor: disabled ? "not-allowed" : "pointer",
+          opacity: disabled ? 0.5 : 1,
+          userSelect: "none",
+          WebkitTapHighlightColor: "transparent",
+        }}
+      >
+        {/* ボタン上部1 */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "125px",
+            height: "125px",
+            margin: "0 12.5px",
+            backgroundColor: "#7c8aff",
+            clipPath: "ellipse(50% 25% at 50% 43%)",
+            zIndex: 1000,
+            transform: isPressed ? "translateY(4px)" : "translateY(0)",
+            transition: "transform 0.1s",
+          }}
+        />
+        {/* ボタン上部2 */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "125px",
+            height: "125px",
+            margin: "0 12.5px",
+            backgroundColor: "#4a54d1",
+            clipPath: "ellipse(50% 25% at 50% 53%)",
+            zIndex: 995,
+          }}
+        />
+        {/* ボタン上部3 */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "125px",
+            height: "125px",
+            margin: "0 12.5px",
+            backgroundColor: "#4a54d1",
+            clipPath: isPressed
+              ? "polygon(0 45%, 100% 45%, 100% 54%, 0 54%)"
+              : "polygon(0 42%, 100% 42%, 100% 54%, 0 54%)",
+            zIndex: 990,
+            transition: "clip-path 0.1s",
+          }}
+        />
+        {/* ボタン下部1 */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "150px",
+            height: "150px",
+            backgroundColor: "#2a2d4a",
+            clipPath: "ellipse(50% 27% at 50% 50%)",
+            zIndex: 985,
+          }}
+        />
+        {/* ボタン下部2 */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "150px",
+            height: "150px",
+            backgroundColor: "#1a1d2e",
+            clipPath: "polygon(0 50%, 100% 50%, 100% 64%, 0 64%)",
+            zIndex: 980,
+          }}
+        />
+        {/* ボタン下部3 */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "150px",
+            height: "150px",
+            backgroundColor: "#1a1d2e",
+            clipPath: "ellipse(50% 27% at 50% 64%)",
+            zIndex: 975,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [discordSdk, setDiscordSdk] = useState<DiscordSDK | null>(null);
   const [auth, setAuth] = useState<{
@@ -59,7 +189,7 @@ function App() {
   }, []);
 
   // WebSocket接続（authとdiscordSdkが揃ってからjoin）
-  const { isConnected, sendMessage } = useGameWebSocket({
+  const { sendMessage } = useGameWebSocket({
     guildId: discordSdk?.guildId ?? undefined,
     channelId: discordSdk?.channelId ?? undefined,
     userId: auth?.user.id,
@@ -224,57 +354,83 @@ function App() {
         margin: "0 auto",
       }}
     >
-      <h1>早押しクイズ</h1>
-
-      {/* 接続状態 */}
-      <div
-        style={{ marginBottom: "20px", color: isConnected ? "green" : "red" }}
-      >
-        {isConnected ? "✓ Connected" : "✗ Disconnected"}
-      </div>
+      {gameState.state === "WAITING" && <h1>早押しクイズ</h1>}
 
       {/* プレイヤーリスト */}
       <div
         style={{
-          marginBottom: "20px",
-          padding: "10px",
+          position: "relative",
+          marginBottom: "8px",
+          padding: "18px 5px 4px 5px",
           border: "1px solid #ccc",
           borderRadius: "5px",
         }}
       >
-        <h3>プレイヤー ({gameState.players.length})</h3>
-        {gameState.players.map((player) => (
-          <div
-            key={player.userId}
-            style={{
-              padding: "5px",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-            }}
-          >
-            <img
-              src={player.avatarUrl}
-              alt={player.username}
-              style={{ width: "30px", height: "30px", borderRadius: "50%" }}
-            />
-            <span>{player.username}</span>
-            {player.userId === gameState.hostId && <span>👑</span>}
-            {player.isDisqualified && (
-              <span style={{ color: "red" }}>❌失格</span>
-            )}
-            <span style={{ marginLeft: "auto" }}>
-              ✓{player.correctCount} ✗{player.wrongCount}
-            </span>
-          </div>
-        ))}
+        <span
+          style={{
+            position: "absolute",
+            top: "3px",
+            left: "6px",
+            fontSize: "10px",
+            color: "#888",
+          }}
+        >
+          プレイヤー ({gameState.players.length})
+        </span>
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+            overflowX: "auto",
+            paddingBottom: "2px",
+          }}
+        >
+          {gameState.players.map((player) => (
+            <div
+              key={player.userId}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                minWidth: "40px",
+              }}
+            >
+              <img
+                src={player.avatarUrl}
+                alt={player.username}
+                style={{
+                  width: "32px",
+                  height: "32px",
+                  borderRadius: "50%",
+                  border:
+                    player.userId === gameState.hostId
+                      ? "2px solid gold"
+                      : "none",
+                  marginBottom: "2px",
+                }}
+              />
+              <div
+                style={{
+                  fontSize: "10px",
+                  textAlign: "center",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {player.isDisqualified && (
+                  <span style={{ color: "red" }}>❌ </span>
+                )}
+                <span>
+                  ✓{player.correctCount} ✗{player.wrongCount}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* ゲーム状態: WAITING */}
       {gameState.state === "WAITING" && (
         <div>
-          <h2>待機中...</h2>
-
           {/* ゲーム設定（ホスト専用） */}
           <GameSettingsPanel
             settings={gameState.settings}
@@ -345,7 +501,7 @@ function App() {
           {/* 問題文 */}
           <div
             style={{
-              fontSize: "20px",
+              fontSize: "14px",
               padding: "20px",
               border: "2px solid #333",
               borderRadius: "10px",
@@ -366,14 +522,10 @@ function App() {
               }}
             />
           </div>
-          <div style={{ marginTop: "20px" }}>
-            <button
-              onClick={() => handleBuzz(currentPlayer?.userId)}
-              disabled={currentPlayer?.isDisqualified}
-            >
-              解答する
-            </button>
-          </div>
+          <BuzzerButton
+            onClick={() => handleBuzz(currentPlayer?.userId)}
+            disabled={currentPlayer?.isDisqualified}
+          />
         </div>
       )}
 
@@ -383,7 +535,7 @@ function App() {
           <h2>解答中...</h2>
           <div
             style={{
-              fontSize: "20px",
+              fontSize: "14px",
               padding: "20px",
               border: "2px solid #333",
               borderRadius: "10px",
@@ -403,10 +555,15 @@ function App() {
           {/* 解答の進捗状況（全員に表示） */}
           <div
             style={{
-              marginTop: "20px",
-              fontSize: "clamp(20px, 4vw, 24px)",
+              marginTop: "15px",
+              marginBottom: "15px",
+              minHeight: "40px",
+              fontSize: "clamp(16px, 3vw, 18px)",
               textAlign: "center",
               fontFamily: "monospace",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
             }}
           >
             <span style={{ color: "#4ade80", fontWeight: "bold" }}>
@@ -417,15 +574,12 @@ function App() {
           {gameState.answeringPlayer === auth.user.id ? (
             // 解答プレイヤー：4択ボタンを表示
             <div style={{ marginTop: "20px" }}>
-              <p style={{ fontSize: "18px", marginBottom: "10px" }}>
-                文字を選択してください
-              </p>
               <div
                 style={{
                   display: "grid",
                   gridTemplateColumns: "1fr 1fr",
-                  gap: "10px",
-                  maxWidth: "400px",
+                  gap: "6px",
+                  maxWidth: "240px",
                   margin: "0 auto",
                 }}
               >
@@ -440,13 +594,13 @@ function App() {
                       })
                     }
                     style={{
-                      padding: "20px",
-                      fontSize: "clamp(24px, 6vw, 32px)",
+                      padding: "10px",
+                      fontSize: "clamp(18px, 4vw, 20px)",
                       cursor: "pointer",
                       backgroundColor: "#646cff",
                       color: "white",
                       border: "none",
-                      borderRadius: "10px",
+                      borderRadius: "8px",
                       transition: "transform 0.1s",
                     }}
                     onMouseEnter={(e) =>
@@ -482,7 +636,7 @@ function App() {
         <div className="scale-in" style={{ padding: "30px" }}>
           <h2
             style={{
-              fontSize: "48px",
+              fontSize: "32px",
               color:
                 gameState.lastResult.status === "correct"
                   ? "#4ade80"
@@ -501,7 +655,7 @@ function App() {
           {gameState.currentQuestion && (
             <div
               style={{
-                fontSize: "20px",
+                fontSize: "14px",
                 padding: "20px",
                 border: "2px solid #333",
                 borderRadius: "10px",
@@ -519,7 +673,7 @@ function App() {
           {/* 答えを読み付きで表示 */}
           <p
             style={{
-              fontSize: "28px",
+              fontSize: "20px",
               fontWeight: "bold",
               textAlign: "center",
             }}
@@ -537,14 +691,14 @@ function App() {
           className="fade-in"
           style={{ textAlign: "center", padding: "30px" }}
         >
-          <h2 style={{ fontSize: "48px", marginBottom: "20px" }}>ゲーム終了</h2>
+          <h2 style={{ fontSize: "32px", marginBottom: "20px" }}>ゲーム終了</h2>
           {gameState.winners.length > 0 ? (
             <div>
               <h3>優勝{gameState.winners.length > 1 && "（同点）"}</h3>
               {gameState.winners.map((winner) => (
                 <div
                   key={winner.userId}
-                  style={{ fontSize: "24px", padding: "10px" }}
+                  style={{ fontSize: "20px", padding: "10px" }}
                 >
                   🎉 {winner.username} - ✓{winner.correctCount} ✗
                   {winner.wrongCount}
