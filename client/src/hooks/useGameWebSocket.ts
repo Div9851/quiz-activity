@@ -62,7 +62,7 @@ export function useGameWebSocket({
         setError(null);
 
         // 値がある場合は常にjoinメッセージを送信
-        if (userId && username && avatarUrl) {
+        if (userId && username) {
           const joinMessage: ClientMessage = {
             type: "join",
             userId,

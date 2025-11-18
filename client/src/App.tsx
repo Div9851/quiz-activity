@@ -68,13 +68,13 @@ function App() {
   // 問題文の段階表示
   const { displayedText, isComplete } = useProgressiveText({
     fullText: gameState?.currentQuestion?.text || "",
-    startTime: gameState?.currentQuestion?.questionStartTime || 0,
     charInterval: gameState?.settings.charInterval || 100,
     isActive: gameState?.state === "READING_QUESTION",
   });
 
   // 問題完全表示後の残り時間計算
   const [timeoutProgress, setTimeoutProgress] = useState(100);
+
   useEffect(() => {
     if (
       !isComplete ||
@@ -85,19 +85,15 @@ function App() {
       return;
     }
 
+    // 完全表示された瞬間をクライアント側の基準時刻として記録
+    const timeoutStartTime = Date.now();
     const questionTimeout = gameState.settings.questionTimeout;
-    const fullTextTime =
-      (gameState.currentQuestion.text.length *
-        gameState.settings.charInterval) /
-      1000;
-    const startTime = gameState.currentQuestion.questionStartTime / 1000;
-    const timeoutStartTime = startTime + fullTextTime;
 
     const updateProgress = () => {
-      const now = Date.now() / 1000;
+      const now = Date.now();
       const elapsed = now - timeoutStartTime;
-      const remaining = Math.max(0, questionTimeout / 1000 - elapsed);
-      const progress = (remaining / (questionTimeout / 1000)) * 100;
+      const remaining = Math.max(0, questionTimeout - elapsed);
+      const progress = (remaining / questionTimeout) * 100;
       setTimeoutProgress(progress);
     };
 
@@ -138,7 +134,9 @@ function App() {
       console.error("userId is not set");
       return;
     }
-    sendMessage({ type: "buzz", userId });
+    // 現在表示されている文字数を送信
+    const buzzedAtCharCount = displayedText.length;
+    sendMessage({ type: "buzz", userId, buzzedAtCharCount });
   };
 
   // ゲーム開始
@@ -339,9 +337,17 @@ function App() {
               padding: "20px",
               border: "2px solid #333",
               borderRadius: "10px",
+              minHeight: "100px",
+              fontFamily: "monospace",
+              backgroundColor: "#1a1a2e",
             }}
           >
-            {gameState.currentQuestion.text}
+            {gameState.currentQuestion.buzzedAtCharCount !== undefined
+              ? gameState.currentQuestion.text.substring(
+                  0,
+                  gameState.currentQuestion.buzzedAtCharCount
+                )
+              : gameState.currentQuestion.text}
           </div>
 
           {/* 解答の進捗状況（全員に表示） */}
@@ -423,10 +429,7 @@ function App() {
 
       {/* ゲーム状態: RESULT */}
       {gameState.state === "RESULT" && gameState.lastResult && (
-        <div
-          className="scale-in"
-          style={{ textAlign: "center", padding: "30px" }}
-        >
+        <div className="scale-in" style={{ padding: "30px" }}>
           <h2
             style={{
               fontSize: "48px",
@@ -435,6 +438,7 @@ function App() {
                   ? "#4ade80"
                   : "#f87171",
               textShadow: "0 2px 10px rgba(0,0,0,0.3)",
+              textAlign: "center",
             }}
           >
             {gameState.lastResult.status === "correct" && "⭕ 正解"}
@@ -442,8 +446,37 @@ function App() {
             {gameState.lastResult.status === "answer_timeout" && "時間切れ"}
             {gameState.lastResult.status === "question_timeout" && "時間切れ"}
           </h2>
-          <p style={{ fontSize: "24px" }}>
+
+          {/* 問題文を表示 */}
+          {gameState.currentQuestion && (
+            <div
+              style={{
+                fontSize: "20px",
+                padding: "20px",
+                border: "2px solid #333",
+                borderRadius: "10px",
+                minHeight: "100px",
+                fontFamily: "monospace",
+                backgroundColor: "#1a1a2e",
+                marginBottom: "20px",
+                textAlign: "left",
+              }}
+            >
+              {gameState.currentQuestion.text}
+            </div>
+          )}
+
+          {/* 答えを読み付きで表示 */}
+          <p
+            style={{
+              fontSize: "28px",
+              fontWeight: "bold",
+              textAlign: "center",
+            }}
+          >
             正解: {gameState.lastResult.answer}
+            {gameState.currentQuestion?.answerReading &&
+              `（${gameState.currentQuestion.answerReading}）`}
           </p>
         </div>
       )}

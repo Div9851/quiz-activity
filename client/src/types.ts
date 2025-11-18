@@ -57,8 +57,7 @@ export type Question = {
   text: string; // 問題文
   answer: string; // 正解（表示用）
   answerReading: string; // 正解の読み（カタカナ、ひらがな等）
-  introStartTime: number; // 「問題」表示開始時刻（Unix timestamp）
-  questionStartTime: number; // 問題文表示開始時刻（Unix timestamp）
+  buzzedAtCharCount?: number; // 早押しされた時点の文字数（ANSWERING状態で使用）
 };
 
 // ========================================
@@ -68,7 +67,6 @@ export type Question = {
 export type CharacterSelection = {
   charIndex: number; // 現在何文字目か（0-based）
   selectedChars: string[]; // これまでに選択された文字
-  timeoutDeadline: number; // 現在の文字のタイムアウト時刻（Unix timestamp）
   options: string[]; // 現在の4択（順序も含む）
 };
 
@@ -120,7 +118,7 @@ export type ClientMessage =
       type: "join";
       userId: string;
       username: string;
-      avatarUrl: string;
+      avatarUrl?: string;
     }
   | {
       type: "leave";
@@ -138,6 +136,7 @@ export type ClientMessage =
   | {
       type: "buzz";
       userId: string;
+      buzzedAtCharCount: number;
     }
   | {
       type: "select_character";

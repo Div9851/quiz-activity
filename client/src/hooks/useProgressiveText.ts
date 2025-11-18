@@ -1,38 +1,43 @@
 // 問題文を段階的に表示するカスタムフック
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 type UseProgressiveTextProps = {
   fullText: string;
-  startTime: number; // Unix timestamp (ms)
   charInterval: number; // 1文字あたりの表示間隔（ms）
   isActive: boolean; // 表示を開始するかどうか
 };
 
 export function useProgressiveText({
   fullText,
-  startTime,
   charInterval,
   isActive,
 }: UseProgressiveTextProps) {
   const [displayedText, setDisplayedText] = useState("");
+  const clientStartTimeRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!isActive || !fullText) {
+    // isActive が変わった時の処理
+    if (isActive && !clientStartTimeRef.current) {
+      // READING_QUESTIONに変わった瞬間をクライアント側の基準時刻として記録
+      clientStartTimeRef.current = Date.now();
+    } else if (!isActive) {
+      // 状態が変わったらリセット
+      clientStartTimeRef.current = 0;
       setDisplayedText(fullText);
       return;
     }
+  }, [isActive, fullText]);
 
-    // 現在時刻を基準に何文字表示するべきか計算
+  useEffect(() => {
+    if (!isActive || !fullText || !clientStartTimeRef.current) {
+      return;
+    }
+
+    // クライアント側の基準時刻から経過時間を計算
     const updateDisplayedText = () => {
       const now = Date.now();
-      const elapsed = now - startTime;
-
-      if (elapsed < 0) {
-        // まだ開始時刻に達していない
-        setDisplayedText("");
-        return;
-      }
+      const elapsed = now - clientStartTimeRef.current;
 
       // 経過時間から表示する文字数を計算
       const charsToShow = Math.floor(elapsed / charInterval) + 1;
@@ -54,7 +59,7 @@ export function useProgressiveText({
     return () => {
       clearInterval(intervalId);
     };
-  }, [fullText, startTime, charInterval, isActive]);
+  }, [fullText, charInterval, isActive]);
 
   // 完全に表示されたかどうか
   const isComplete = displayedText === fullText;

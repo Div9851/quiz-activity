@@ -124,7 +124,7 @@ export class GameRoom {
         break;
 
       case "buzz":
-        this.handleBuzz(message.userId);
+        this.handleBuzz(message.userId, message.buzzedAtCharCount);
         break;
 
       case "select_character":
@@ -149,7 +149,11 @@ export class GameRoom {
   // プレイヤー管理
   // ========================================
 
-  private addPlayer(userId: string, username: string, avatarUrl: string): void {
+  private addPlayer(
+    userId: string,
+    username: string,
+    avatarUrl?: string
+  ): void {
     // 既存プレイヤーの場合は無視
     if (this.gameState.players.has(userId)) {
       return;
@@ -287,15 +291,11 @@ export class GameRoom {
         return;
       }
 
-      const now = Date.now();
-
       this.gameState.currentQuestion = {
         id: result.id as number,
         text: result.question_text as string,
         answer: result.answer as string,
         answerReading: result.answer_reading as string,
-        introStartTime: now,
-        questionStartTime: 0, // まだ設定しない
       };
 
       this.gameState.state = "QUESTION_INTRO";
@@ -326,8 +326,6 @@ export class GameRoom {
       return;
     }
 
-    const now = Date.now();
-    this.gameState.currentQuestion.questionStartTime = now;
     this.gameState.state = "READING_QUESTION";
 
     this.broadcastState();
@@ -352,7 +350,7 @@ export class GameRoom {
   // ゲームロジック - 早押し
   // ========================================
 
-  private handleBuzz(userId: string): void {
+  private handleBuzz(userId: string, buzzedAtCharCount: number): void {
     // READING_QUESTION状態でのみ早押し可能
     if (this.gameState.state !== "READING_QUESTION") {
       return;
@@ -363,6 +361,13 @@ export class GameRoom {
     if (!player || player.isDisqualified) {
       return;
     }
+
+    if (!this.gameState.currentQuestion) {
+      return;
+    }
+
+    // クライアントから送られた文字数をそのまま使用
+    this.gameState.currentQuestion.buzzedAtCharCount = buzzedAtCharCount;
 
     // 問題タイムアウトタイマーをクリア
     this.clearTimer("questionTimeout");
@@ -404,8 +409,14 @@ export class GameRoom {
 
     // 勝敗判定
     if (this.checkGameEnd()) {
-      // 即座にゲーム終了へ
-      this.finishGame();
+      // 3秒後にゲーム終了へ（RESULT表示後）
+      this.setTimer(
+        "resultDelay",
+        () => {
+          this.finishGame();
+        },
+        3000
+      );
     } else {
       // 3秒後に次の問題へ
       this.setTimer(
@@ -523,7 +534,6 @@ export class GameRoom {
     this.gameState.characterSelection = {
       charIndex: 0,
       selectedChars: [],
-      timeoutDeadline: Date.now() + 3000, // 3秒後
       options,
     };
 
@@ -580,7 +590,6 @@ export class GameRoom {
     this.gameState.characterSelection = {
       charIndex: newSelectedChars.length,
       selectedChars: newSelectedChars,
-      timeoutDeadline: Date.now() + 3000,
       options: nextOptions,
     };
 
