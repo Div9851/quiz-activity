@@ -248,6 +248,7 @@ function App() {
 
     if (soundFile) {
       const audio = new Audio(soundFile);
+      audio.volume = 0.2;
       audio.play().catch((err) => console.error("Failed to play sound:", err));
     }
   };
@@ -505,7 +506,7 @@ function App() {
               padding: "20px",
               border: "2px solid #333",
               borderRadius: "10px",
-              minHeight: "100px",
+              minHeight: "150px",
               fontFamily: "monospace",
               backgroundColor: "#1a1a2e",
             }}
@@ -539,7 +540,7 @@ function App() {
               padding: "20px",
               border: "2px solid #333",
               borderRadius: "10px",
-              minHeight: "100px",
+              minHeight: "150px",
               fontFamily: "monospace",
               backgroundColor: "#1a1a2e",
             }}
@@ -659,7 +660,7 @@ function App() {
                 padding: "20px",
                 border: "2px solid #333",
                 borderRadius: "10px",
-                minHeight: "100px",
+                minHeight: "150px",
                 fontFamily: "monospace",
                 backgroundColor: "#1a1a2e",
                 marginBottom: "20px",
