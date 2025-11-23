@@ -163,7 +163,7 @@ export class GameRoom {
   private addPlayer(
     userId: string,
     username: string,
-    avatarUrl?: string
+    avatarUrl: string = "https://cdn.discordapp.com/embed/avatars/0.png"
   ): void {
     // 既存プレイヤーの場合は無視
     if (this.gameState.players.has(userId)) {

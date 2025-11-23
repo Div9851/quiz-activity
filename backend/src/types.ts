@@ -20,7 +20,7 @@ export type GameState =
 export type Player = {
   userId: string; // Discord ユーザーID
   username: string; // Discord ユーザー名
-  avatarUrl?: string; // Discord アバターURL
+  avatarUrl: string; // Discord アバターURL
   correctCount: number; // 正答数
   wrongCount: number; // 誤答数
   isDisqualified: boolean; // 失格フラグ
