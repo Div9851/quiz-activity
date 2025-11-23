@@ -13,12 +13,12 @@ import {
 export class GameRoom {
   private env: Env;
   private gameState: GameRoomState;
-  private connections: Set<WebSocket>;
+  private connections: Map<WebSocket, string | null>; // WebSocket → userId (join前はnull)
   private timers: Map<string, number>; // タイマー管理
 
   constructor(_state: DurableObjectState, env: Env) {
     this.env = env;
-    this.connections = new Set();
+    this.connections = new Map();
     this.timers = new Map();
 
     // ゲーム状態の初期化
@@ -66,8 +66,8 @@ export class GameRoom {
     // WebSocket接続を受け入れる
     server.accept();
 
-    // 接続を登録
-    this.connections.add(server);
+    // 接続を登録（初期値はnull）
+    this.connections.set(server, null);
 
     // イベントハンドラを設定
     server.addEventListener("message", async (event) => {
@@ -102,14 +102,11 @@ export class GameRoom {
   ): Promise<void> {
     // join メッセージ
     if (message.type === "join") {
+      // WebSocketとuserIdを紐付け
+      this.connections.set(ws, message.userId);
+
       this.addPlayer(message.userId, message.username, message.avatarUrl);
       this.broadcastState();
-      return;
-    }
-
-    // leave メッセージ
-    if (message.type === "leave") {
-      this.handlePlayerLeave(message.userId);
       return;
     }
 
@@ -142,7 +139,21 @@ export class GameRoom {
 
   // WebSocket切断処理
   private handleWebSocketClose(ws: WebSocket): void {
+    const userId = this.connections.get(ws);
     this.connections.delete(ws);
+
+    // WAITING状態の場合のみ即座に退出処理
+    if (userId && this.gameState.state === "WAITING") {
+      this.removePlayer(userId);
+
+      // 全員退出した場合
+      if (this.gameState.players.size === 0) {
+        this.resetGame();
+      }
+
+      this.broadcastState();
+    }
+    // ゲーム中は何もしない（resetGame時に処理）
   }
 
   // ========================================
@@ -176,25 +187,16 @@ export class GameRoom {
     }
   }
 
-  private handlePlayerLeave(userId: string): void {
+  private removePlayer(userId: string): void {
     // プレイヤーを削除
     this.gameState.players.delete(userId);
 
-    // ホストが退出した場合
+    // ホストが退出した場合は再設定
     if (this.gameState.hostId === userId) {
       const remainingPlayers = Array.from(this.gameState.players.keys());
-
-      if (remainingPlayers.length > 0) {
-        // 残っているプレイヤーの最初の人を新ホストに昇格
-        this.gameState.hostId = remainingPlayers[0];
-      } else {
-        // 全員退出した場合
-        this.gameState.hostId = null;
-        this.resetGame();
-      }
+      this.gameState.hostId =
+        remainingPlayers.length > 0 ? remainingPlayers[0] : null;
     }
-
-    this.broadcastState();
   }
 
   // ========================================
@@ -515,7 +517,32 @@ export class GameRoom {
     this.broadcastState();
   }
 
+  // 現在接続されているuserIdのSetを取得
+  private getConnectedUserIds(): Set<string> {
+    const userIds = new Set<string>();
+    for (const userId of this.connections.values()) {
+      if (userId !== null) {
+        userIds.add(userId);
+      }
+    }
+    return userIds;
+  }
+
+  // 接続が切れたプレイヤーを削除
+  private removeDisconnectedPlayers(): void {
+    const connectedUserIds = this.getConnectedUserIds();
+
+    for (const userId of this.gameState.players.keys()) {
+      if (!connectedUserIds.has(userId)) {
+        this.removePlayer(userId);
+      }
+    }
+  }
+
   private resetGame(): void {
+    // まず接続が切れたプレイヤーを削除
+    this.removeDisconnectedPlayers();
+
     // プレイヤーのスコアをリセット
     for (const player of this.gameState.players.values()) {
       player.correctCount = 0;
@@ -752,7 +779,7 @@ export class GameRoom {
 
     const messageStr = JSON.stringify(message);
 
-    for (const ws of this.connections) {
+    for (const ws of this.connections.keys()) {
       try {
         ws.send(messageStr);
       } catch (error) {

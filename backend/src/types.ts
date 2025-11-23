@@ -133,10 +133,6 @@ export type ClientMessage =
       avatarUrl?: string;
     }
   | {
-      type: "leave";
-      userId: string;
-    }
-  | {
       type: "update_settings";
       userId: string;
       settings: Partial<GameSettings>;
