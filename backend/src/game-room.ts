@@ -462,11 +462,18 @@ export class GameRoom {
       return true;
     }
 
-    // 勝利条件3: 全員失格
+    // アクティブプレイヤー（失格していないプレイヤー）を取得
     const activePlayers = Array.from(this.gameState.players.values()).filter(
       (p) => !p.isDisqualified
     );
+
+    // 勝利条件3: 全員失格
     if (activePlayers.length === 0) {
+      return true;
+    }
+
+    // 勝利条件4: 失格していないプレイヤーが1人だけ
+    if (activePlayers.length === 1) {
       return true;
     }
 
