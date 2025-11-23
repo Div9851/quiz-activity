@@ -4,8 +4,13 @@
  * TSV to SQL Converter
  * Converts a TSV file with quiz questions to SQL INSERT statements
  * 
- * Usage: node script/tsv-to-sql.js <input-tsv-file> <output-sql-file>
- * Example: node script/tsv-to-sql.js data.tsv output.sql
+ * Usage: node script/tsv-to-sql.js <input-tsv-file> <output-sql-file> [question-set-id]
+ * Example: node script/tsv-to-sql.js data.tsv output.sql 1
+ * 
+ * Arguments:
+ *   input-tsv-file    - Path to the input TSV file
+ *   output-sql-file   - Path to the output SQL file
+ *   question-set-id   - (Optional) Question set ID (default: 1)
  */
 
 const fs = require('fs');
@@ -35,7 +40,7 @@ function parseTsvLine(line) {
 /**
  * Convert TSV data to SQL INSERT statements
  */
-function convertTsvToSql(tsvContent) {
+function convertTsvToSql(tsvContent, questionSetId = 1) {
   const lines = tsvContent.split('\n').filter(line => line.trim());
   
   if (lines.length === 0) {
@@ -86,7 +91,7 @@ function convertTsvToSql(tsvContent) {
 
     // Create batch INSERT when we reach BATCH_SIZE
     if (values.length === BATCH_SIZE) {
-      sqlStatements.push(createInsertStatement(values));
+      sqlStatements.push(createInsertStatement(values, questionSetId));
       values.length = 0; // Clear array
     }
 
@@ -98,7 +103,7 @@ function convertTsvToSql(tsvContent) {
 
   // Add remaining values
   if (values.length > 0) {
-    sqlStatements.push(createInsertStatement(values));
+    sqlStatements.push(createInsertStatement(values, questionSetId));
   }
 
   console.log(`\nConversion complete!`);
@@ -113,12 +118,12 @@ function convertTsvToSql(tsvContent) {
 /**
  * Create an INSERT statement for a batch of values
  */
-function createInsertStatement(values) {
+function createInsertStatement(values, questionSetId = 1) {
   const valueStrings = values.map(v => 
-    `  ('${v.questionText}', '${v.answer}', '${v.answerReading}')`
+    `  ('${v.questionText}', '${v.answer}', '${v.answerReading}', ${questionSetId})`
   );
 
-  return `INSERT INTO ${TABLE_NAME} (question_text, answer, answer_reading) VALUES\n${valueStrings.join(',\n')};`;
+  return `INSERT INTO ${TABLE_NAME} (question_text, answer, answer_reading, question_set_id) VALUES\n${valueStrings.join(',\n')};`;
 }
 
 /**
@@ -127,13 +132,24 @@ function createInsertStatement(values) {
 function main() {
   const args = process.argv.slice(2);
 
-  if (args.length !== 2) {
-    console.error('Usage: node script/tsv-to-sql.js <input-tsv-file> <output-sql-file>');
-    console.error('Example: node script/tsv-to-sql.js data.tsv output.sql');
+  if (args.length < 2 || args.length > 3) {
+    console.error('Usage: node script/tsv-to-sql.js <input-tsv-file> <output-sql-file> [question-set-id]');
+    console.error('Example: node script/tsv-to-sql.js data.tsv output.sql 1');
+    console.error('\nArguments:');
+    console.error('  input-tsv-file    - Path to the input TSV file');
+    console.error('  output-sql-file   - Path to the output SQL file');
+    console.error('  question-set-id   - (Optional) Question set ID (default: 1)');
     process.exit(1);
   }
 
-  const [inputFile, outputFile] = args;
+  const [inputFile, outputFile, questionSetIdArg] = args;
+  const questionSetId = questionSetIdArg ? parseInt(questionSetIdArg, 10) : 1;
+
+  // Validate question set ID
+  if (isNaN(questionSetId) || questionSetId < 1) {
+    console.error('Error: question-set-id must be a positive integer');
+    process.exit(1);
+  }
 
   // Check if input file exists
   if (!fs.existsSync(inputFile)) {
@@ -143,10 +159,11 @@ function main() {
 
   try {
     console.log(`Reading TSV file: ${inputFile}`);
+    console.log(`Question Set ID: ${questionSetId}`);
     const tsvContent = fs.readFileSync(inputFile, 'utf-8');
 
     console.log('Converting to SQL...\n');
-    const sqlContent = convertTsvToSql(tsvContent);
+    const sqlContent = convertTsvToSql(tsvContent, questionSetId);
 
     // Add header comment to SQL file
     const header = `-- Generated SQL INSERT statements for ${TABLE_NAME} table

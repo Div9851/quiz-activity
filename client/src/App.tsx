@@ -8,6 +8,7 @@ import type {
   GameSettings,
   GameState,
   AnswerResultStatus,
+  QuestionSet,
 } from "./types";
 
 // 早押しボタンコンポーネント
@@ -147,6 +148,7 @@ function App() {
     user: { username: string; id: string; avatar: string };
   } | null>(null);
   const [gameState, setGameState] = useState<SerializedGameRoom | null>(null);
+  const [questionSets, setQuestionSets] = useState<QuestionSet[]>([]);
 
   // Discord SDK初期化
   useEffect(() => {
@@ -186,6 +188,23 @@ function App() {
     };
 
     setupDiscord();
+  }, []);
+
+  // 問題セット一覧を取得
+  useEffect(() => {
+    const fetchQuestionSets = async () => {
+      try {
+        const response = await fetch("/api/question-sets");
+        const data = await response.json();
+        if (data.success && data.questionSets) {
+          setQuestionSets(data.questionSets);
+        }
+      } catch (error) {
+        console.error("Failed to fetch question sets:", error);
+      }
+    };
+
+    fetchQuestionSets();
   }, []);
 
   // WebSocket接続（authとdiscordSdkが揃ってからjoin）
@@ -435,6 +454,7 @@ function App() {
           {/* ゲーム設定（ホスト専用） */}
           <GameSettingsPanel
             settings={gameState.settings}
+            questionSets={questionSets}
             onUpdate={(settings) =>
               handleUpdateSettings(settings, currentPlayer?.userId)
             }

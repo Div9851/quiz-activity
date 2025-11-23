@@ -27,6 +27,15 @@ export type Player = {
 };
 
 // ========================================
+// 問題セット
+// ========================================
+
+export type QuestionSet = {
+  id: number;
+  name: string;
+};
+
+// ========================================
 // ゲーム設定
 // ========================================
 
@@ -37,6 +46,7 @@ export type GameSettings = {
   questionIntroDuration: number; // 「問題」の表示時間（ミリ秒、デフォルト: 1500）
   charInterval: number; // 1文字の表示間隔（ミリ秒、デフォルト: 100）
   questionTimeout: number; // 問題完全表示後の待機時間（ミリ秒、デフォルト: 3000）
+  selectedQuestionSetIds: number[]; // 選択された問題セットIDの配列（空配列 = 全セット）
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -46,6 +56,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   questionIntroDuration: 1500,
   charInterval: 100,
   questionTimeout: 3000,
+  selectedQuestionSetIds: [], // デフォルトは全セット
 };
 
 // ========================================
@@ -57,6 +68,7 @@ export type Question = {
   text: string; // 問題文
   answer: string; // 正解（表示用）
   answerReading: string; // 正解の読み（カタカナ、ひらがな等）
+  questionSetId: number; // 問題セットID
   buzzedAtCharCount?: number; // 早押しされた時点の文字数（ANSWERING状態で使用）
 };
 

@@ -140,6 +140,26 @@ app.get("/api/questions", async (c) => {
 });
 
 // ========================================
+// 問題セット一覧取得
+// ========================================
+
+app.get("/api/question-sets", async (c) => {
+  try {
+    const result = await c.env.DB.prepare(
+      "SELECT id, name FROM question_sets ORDER BY id"
+    ).all();
+
+    return c.json({
+      success: true,
+      questionSets: result.results,
+    });
+  } catch (error) {
+    console.error("Failed to fetch question sets:", error);
+    return c.json({ error: "Failed to fetch question sets" }, 500);
+  }
+});
+
+// ========================================
 // エクスポート
 // ========================================
 

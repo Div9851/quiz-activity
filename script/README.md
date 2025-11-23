@@ -18,16 +18,25 @@ A Node.js script to convert TSV (Tab-Separated Values) files containing quiz que
 ### Basic Command
 
 ```bash
-node script/tsv-to-sql.js <input-tsv-file> <output-sql-file>
+node script/tsv-to-sql.js <input-tsv-file> <output-sql-file> [question-set-id]
 ```
+
+**Arguments:**
+
+- `input-tsv-file` - Path to the input TSV file
+- `output-sql-file` - Path to the output SQL file
+- `question-set-id` - (Optional) Question set ID (default: 1)
 
 ### Example
 
 ```bash
-# Convert the みんはや quiz list
+# Convert with default question set ID (1)
 node script/tsv-to-sql.js "/Users/username/Downloads/みんはや問題リストv1.27 - 問題リスト.tsv" backend/questions.sql
 
-# Test with sample data
+# Convert with specific question set ID
+node script/tsv-to-sql.js script/test-sample.tsv script/output.sql 2
+
+# Test with sample data (default question set ID)
 node script/tsv-to-sql.js script/test-sample.tsv script/output.sql
 ```
 
@@ -47,6 +56,7 @@ The TSV file should have the following format:
 - Column 2 (答え) → `answer`
 - Column 3 (読み) → `answer_reading`
 - Column 4 (最終確認日) → Ignored
+- `question_set_id` → Set via command line argument (default: 1)
 
 ## Output
 
@@ -63,14 +73,14 @@ Example output:
 -- Source: test-sample.tsv
 -- Generated: 2025-11-17T16:37:21.363Z
 
-INSERT INTO questions (question_text, answer, answer_reading) VALUES
-  ('Question 1...', 'Answer 1', 'Reading 1'),
-  ('Question 2...', 'Answer 2', 'Reading 2'),
+INSERT INTO questions (question_text, answer, answer_reading, question_set_id) VALUES
+  ('Question 1...', 'Answer 1', 'Reading 1', 1),
+  ('Question 2...', 'Answer 2', 'Reading 2', 1),
   ...
-  ('Question 100...', 'Answer 100', 'Reading 100');
+  ('Question 100...', 'Answer 100', 'Reading 100', 1);
 
-INSERT INTO questions (question_text, answer, answer_reading) VALUES
-  ('Question 101...', 'Answer 101', 'Reading 101'),
+INSERT INTO questions (question_text, answer, answer_reading, question_set_id) VALUES
+  ('Question 101...', 'Answer 101', 'Reading 101', 1),
   ...
 ```
 
@@ -120,6 +130,7 @@ During conversion, you'll see:
 
 ```
 Reading TSV file: data.tsv
+Question Set ID: 1
 Converting to SQL...
 
 Processing 500 rows...

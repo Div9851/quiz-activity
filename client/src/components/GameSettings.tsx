@@ -1,24 +1,44 @@
 // ゲーム設定コンポーネント（ホスト専用）
 
 import { useState } from "react";
-import type { GameSettings } from "../types";
+import type { GameSettings, QuestionSet } from "../types";
 
 type GameSettingsProps = {
   settings: GameSettings;
+  questionSets: QuestionSet[];
   onUpdate: (settings: Partial<GameSettings>) => void;
   isHost: boolean;
 };
 
 export function GameSettingsPanel({
   settings,
+  questionSets,
   onUpdate,
   isHost,
 }: GameSettingsProps) {
   const [showSettings, setShowSettings] = useState(false);
+  const [selectAllSets, setSelectAllSets] = useState(
+    settings.selectedQuestionSetIds.length === 0
+  );
 
   if (!isHost) {
     return null;
   }
+
+  // 問題セット選択の処理
+  const handleQuestionSetToggle = (setId: number) => {
+    const currentIds = settings.selectedQuestionSetIds;
+    const newIds = currentIds.includes(setId)
+      ? currentIds.filter((id) => id !== setId)
+      : [...currentIds, setId];
+    onUpdate({ selectedQuestionSetIds: newIds });
+  };
+
+  const handleSelectAllToggle = () => {
+    const newSelectAll = !selectAllSets;
+    setSelectAllSets(newSelectAll);
+    onUpdate({ selectedQuestionSetIds: newSelectAll ? [] : [] });
+  };
 
   return (
     <div
@@ -180,6 +200,102 @@ export function GameSettingsPanel({
               <option value={150}>ゆっくり（150ms）</option>
               <option value={200}>超ゆっくり（200ms）</option>
             </select>
+          </div>
+
+          {/* 問題セット選択 */}
+          <div style={{ marginBottom: "15px" }}>
+            <label
+              style={{
+                display: "block",
+                marginBottom: "5px",
+                fontSize: "clamp(12px, 2.5vw, 14px)",
+              }}
+            >
+              問題セット:
+            </label>
+            <div
+              style={{
+                padding: "10px",
+                backgroundColor: "#2a2a3e",
+                borderRadius: "4px",
+              }}
+            >
+              {/* 全セット選択オプション */}
+              <div style={{ marginBottom: "8px" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    cursor: "pointer",
+                    fontSize: "clamp(12px, 2.5vw, 14px)",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectAllSets}
+                    onChange={handleSelectAllToggle}
+                    style={{
+                      marginRight: "8px",
+                      cursor: "pointer",
+                      width: "16px",
+                      height: "16px",
+                    }}
+                  />
+                  <span>全ての問題セットからランダム出題</span>
+                </label>
+              </div>
+
+              {/* 個別の問題セット選択 */}
+              {!selectAllSets && questionSets.length > 0 && (
+                <div
+                  style={{
+                    marginTop: "10px",
+                    paddingTop: "10px",
+                    borderTop: "1px solid #444",
+                  }}
+                >
+                  {questionSets.map((set) => (
+                    <div key={set.id} style={{ marginBottom: "6px" }}>
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          cursor: "pointer",
+                          fontSize: "clamp(12px, 2.5vw, 14px)",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={settings.selectedQuestionSetIds.includes(
+                            set.id
+                          )}
+                          onChange={() => handleQuestionSetToggle(set.id)}
+                          style={{
+                            marginRight: "8px",
+                            cursor: "pointer",
+                            width: "16px",
+                            height: "16px",
+                          }}
+                        />
+                        <span>{set.name}</span>
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {!selectAllSets && questionSets.length === 0 && (
+                <div
+                  style={{
+                    marginTop: "10px",
+                    fontSize: "clamp(10px, 2vw, 12px)",
+                    color: "#888",
+                  }}
+                >
+                  問題セットが読み込まれていません
+                </div>
+              )}
+            </div>
           </div>
 
           <div

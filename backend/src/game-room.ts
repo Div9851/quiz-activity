@@ -241,10 +241,23 @@ export class GameRoom {
 
     // 問題をランダムに取得
     try {
-      const result = await this.env.DB.prepare(
-        "SELECT id FROM questions ORDER BY RANDOM() LIMIT ?"
-      )
-        .bind(this.gameState.settings.maxQuestions)
+      let query = "SELECT id FROM questions";
+      const bindings: any[] = [];
+
+      // 問題セットでフィルタリング
+      if (this.gameState.settings.selectedQuestionSetIds.length > 0) {
+        const placeholders = this.gameState.settings.selectedQuestionSetIds
+          .map(() => "?")
+          .join(",");
+        query += ` WHERE question_set_id IN (${placeholders})`;
+        bindings.push(...this.gameState.settings.selectedQuestionSetIds);
+      }
+
+      query += " ORDER BY RANDOM() LIMIT ?";
+      bindings.push(this.gameState.settings.maxQuestions);
+
+      const result = await this.env.DB.prepare(query)
+        .bind(...bindings)
         .all();
 
       if (!result.success || !result.results || result.results.length === 0) {
@@ -281,7 +294,7 @@ export class GameRoom {
     // 問題詳細を取得
     try {
       const result = await this.env.DB.prepare(
-        "SELECT id, question_text, answer, answer_reading FROM questions WHERE id = ?"
+        "SELECT id, question_text, answer, answer_reading, question_set_id FROM questions WHERE id = ?"
       )
         .bind(questionId)
         .first();
@@ -296,6 +309,7 @@ export class GameRoom {
         text: result.question_text as string,
         answer: result.answer as string,
         answerReading: result.answer_reading as string,
+        questionSetId: result.question_set_id as number,
       };
 
       this.gameState.state = "QUESTION_INTRO";
