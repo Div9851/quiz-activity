@@ -253,6 +253,9 @@ export class GameRoom {
           .join(",");
         query += ` WHERE question_set_id IN (${placeholders})`;
         bindings.push(...this.gameState.settings.selectedQuestionSetIds);
+      } else {
+        // クソ問データセットは弾く
+        query += ` WHERE question_set_id != 9999`;
       }
 
       query += " ORDER BY RANDOM() LIMIT ?";
@@ -469,11 +472,6 @@ export class GameRoom {
 
     // 勝利条件3: 全員失格
     if (activePlayers.length === 0) {
-      return true;
-    }
-
-    // 勝利条件4: 失格していないプレイヤーが1人だけ
-    if (activePlayers.length === 1) {
       return true;
     }
 

@@ -42,3 +42,6 @@ wrangler.toml.backup
 
 # TypeScript
 *.tsbuildinfo
+
+# Temporary files
+.temp-sync.sql

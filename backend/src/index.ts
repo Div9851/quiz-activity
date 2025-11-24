@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { GameRoom } from "./game-room";
 import type { Env } from "./types";
+import { syncSheetsToD1 } from "./sync-sheets";
 
 type DiscordTokenResponse = {
   access_token: string;
@@ -156,6 +157,54 @@ app.get("/api/question-sets", async (c) => {
   } catch (error) {
     console.error("Failed to fetch question sets:", error);
     return c.json({ error: "Failed to fetch question sets" }, 500);
+  }
+});
+
+// ========================================
+// Google Sheets同期（管理者用）
+// ========================================
+
+app.post("/api/admin/sync-sheets", async (c) => {
+  try {
+    const body = await c.req.json();
+    const { sheetNames } = body;
+
+    // バリデーション
+    if (!sheetNames || !Array.isArray(sheetNames) || sheetNames.length === 0) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid request",
+          error: "sheetNames is required and must be a non-empty array",
+        },
+        400
+      );
+    }
+
+    // すべての要素が文字列であることを確認
+    if (!sheetNames.every((name) => typeof name === "string")) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid request",
+          error: "All elements in sheetNames must be strings",
+        },
+        400
+      );
+    }
+
+    const result = await syncSheetsToD1(c.env, sheetNames);
+    return c.json(result);
+  } catch (error) {
+    console.error("Sync error:", error);
+    return c.json(
+      {
+        success: false,
+        message: "Sync failed",
+        error: error instanceof Error ? error.message : String(error),
+      },
+      500
+    );
   }
 });
 

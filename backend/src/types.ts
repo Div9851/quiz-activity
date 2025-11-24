@@ -187,4 +187,6 @@ export type Env = {
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
   DISCORD_PUBLIC_KEY?: string;
+  GOOGLE_SHEETS_API_KEY?: string;
+  GOOGLE_SPREADSHEET_ID?: string;
 };
