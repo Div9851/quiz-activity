@@ -10,6 +10,8 @@ import {
   Env,
 } from "./types";
 
+import { getQuestionSetId } from "./sheets-mapping";
+
 export class GameRoom {
   private env: Env;
   private gameState: GameRoomState;
@@ -255,7 +257,7 @@ export class GameRoom {
         bindings.push(...this.gameState.settings.selectedQuestionSetIds);
       } else {
         // クソ問データセットは弾く
-        query += ` WHERE question_set_id != 9999`;
+        query += ` WHERE question_set_id != ${getQuestionSetId("クソ問")}`;
       }
 
       query += " ORDER BY RANDOM() LIMIT ?";
