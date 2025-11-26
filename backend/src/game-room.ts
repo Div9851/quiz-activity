@@ -165,17 +165,23 @@ export class GameRoom {
   private addPlayer(
     userId: string,
     username: string,
-    avatarUrl: string = "https://cdn.discordapp.com/embed/avatars/0.png"
+    avatarUrl?: string
   ): void {
     // 既存プレイヤーの場合は無視
     if (this.gameState.players.has(userId)) {
       return;
     }
 
+    // avatarUrlが未設定または空の場合、自動割り当て
+    const finalAvatarUrl =
+      !avatarUrl || avatarUrl.trim() === ""
+        ? this.assignAvatarUrl()
+        : avatarUrl;
+
     const player: Player = {
       userId,
       username,
-      avatarUrl,
+      avatarUrl: finalAvatarUrl,
       correctCount: 0,
       wrongCount: 0,
       isDisqualified: false,
@@ -187,6 +193,28 @@ export class GameRoom {
     if (this.gameState.hostId === null) {
       this.gameState.hostId = userId;
     }
+  }
+
+  private assignAvatarUrl(): string {
+    // 既存プレイヤーが使用中のアバターIDを収集
+    const usedIds = new Set<number>();
+    for (const player of this.gameState.players.values()) {
+      const match = player.avatarUrl.match(/avatars\/(\d)\.png/);
+      if (match) {
+        usedIds.add(parseInt(match[1]));
+      }
+    }
+
+    // 0から順に未使用のIDを探す
+    for (let id = 0; id <= 5; id++) {
+      if (!usedIds.has(id)) {
+        return `https://cdn.discordapp.com/embed/avatars/${id}.png`;
+      }
+    }
+
+    // 全て使われている場合はランダム
+    const randomId = Math.floor(Math.random() * 6);
+    return `https://cdn.discordapp.com/embed/avatars/${randomId}.png`;
   }
 
   private removePlayer(userId: string): void {
