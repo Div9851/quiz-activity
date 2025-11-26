@@ -17,3 +17,10 @@ CREATE TABLE IF NOT EXISTS questions (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (question_set_id) REFERENCES question_sets(id)
 );
+
+-- シート同期履歴テーブル
+CREATE TABLE IF NOT EXISTS sheet_sync_history (
+  sheet_name TEXT PRIMARY KEY,
+  data_hash TEXT NOT NULL,  -- シートデータのSHA-256ハッシュ値
+  last_synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

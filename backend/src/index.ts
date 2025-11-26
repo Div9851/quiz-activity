@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { GameRoom } from "./game-room";
 import type { Env } from "./types";
-import { syncSheetsToD1 } from "./sync-sheets";
+import { syncSheetsToD1, syncSheetsToD1Auto } from "./sync-sheets";
 
 type DiscordTokenResponse = {
   access_token: string;
@@ -166,16 +166,23 @@ app.get("/api/question-sets", async (c) => {
 
 app.post("/api/admin/sync-sheets", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { sheetNames } = body;
 
-    // バリデーション
-    if (!sheetNames || !Array.isArray(sheetNames) || sheetNames.length === 0) {
+    // sheetNamesが指定されていない場合は自動差分検出モードを使用
+    if (!sheetNames) {
+      console.log("Using auto-differential sync mode");
+      const result = await syncSheetsToD1Auto(c.env);
+      return c.json(result);
+    }
+
+    // sheetNamesが指定されている場合はバリデーション
+    if (!Array.isArray(sheetNames) || sheetNames.length === 0) {
       return c.json(
         {
           success: false,
           message: "Invalid request",
-          error: "sheetNames is required and must be a non-empty array",
+          error: "sheetNames must be a non-empty array if provided",
         },
         400
       );
@@ -193,6 +200,8 @@ app.post("/api/admin/sync-sheets", async (c) => {
       );
     }
 
+    // 指定されたシートのみを同期
+    console.log(`Using manual sync mode with sheets: ${sheetNames.join(", ")}`);
     const result = await syncSheetsToD1(c.env, sheetNames);
     return c.json(result);
   } catch (error) {

@@ -4,7 +4,7 @@
  */
 
 import type { Env } from "./types";
-import { getQuestionSetId } from "./sheets-mapping";
+import { getQuestionSetId, SHEET_MAPPING } from "./sheets-mapping";
 
 interface QuestionRow {
   questionText: string;
@@ -16,6 +16,7 @@ interface SheetData {
   sheetName: string;
   questionSetId: number;
   questions: QuestionRow[];
+  dataHash: string; // シートデータのSHA-256ハッシュ値
 }
 
 interface SyncResult {
@@ -100,14 +101,20 @@ async function fetchSheetsData(
         continue;
       }
 
+      // データのハッシュ値を計算
+      const dataHash = await calculateDataHash(rows);
+
       results.push({
         sheetName,
         questionSetId,
         questions,
+        dataHash,
       });
 
       console.log(
-        `Sheet "${sheetName}": ${questions.length} questions fetched`
+        `Sheet "${sheetName}": ${
+          questions.length
+        } questions fetched (hash: ${dataHash.substring(0, 16)}...)`
       );
     } catch (error) {
       console.error(
@@ -206,7 +213,185 @@ async function syncToD1(
 }
 
 /**
- * Google SheetsからD1データベースに同期
+ * シート同期履歴型
+ */
+interface SheetSyncHistory {
+  sheet_name: string;
+  data_hash: string;
+  last_synced_at: string;
+}
+
+/**
+ * シートデータのSHA-256ハッシュ値を計算
+ */
+async function calculateDataHash(rows: string[][]): Promise<string> {
+  // データをJSON文字列化（安定したシリアライゼーション）
+  const dataString = JSON.stringify(rows);
+
+  // UTF-8エンコード
+  const encoder = new TextEncoder();
+  const data = encoder.encode(dataString);
+
+  // SHA-256ハッシュ計算
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+
+  // 16進数文字列に変換
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  const hashHex = hashArray
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return hashHex;
+}
+
+/**
+ * 各シートのデータを取得してハッシュ値を計算
+ */
+async function fetchSheetHashes(
+  apiKey: string,
+  spreadsheetId: string,
+  sheetNames: string[]
+): Promise<Map<string, string>> {
+  const sheetHashes = new Map<string, string>();
+
+  for (const sheetName of sheetNames) {
+    try {
+      // シートデータを取得
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(
+        sheetName
+      )}!A:C?key=${apiKey}`;
+
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        console.error(
+          `Sheet "${sheetName}": Failed to fetch for hash calculation (${response.status})`
+        );
+        continue;
+      }
+
+      const data: GoogleSheetsResponse = await response.json();
+      const rows = data.values || [];
+
+      // データのハッシュ値を計算
+      const hash = await calculateDataHash(rows);
+      sheetHashes.set(sheetName, hash);
+
+      console.log(
+        `Sheet "${sheetName}": Hash calculated - ${hash.substring(0, 16)}...`
+      );
+    } catch (error) {
+      console.error(
+        `Sheet "${sheetName}": Error calculating hash - ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
+  return sheetHashes;
+}
+
+/**
+ * D1から前回の同期履歴を取得
+ */
+async function getSyncHistory(
+  db: D1Database
+): Promise<Map<string, SheetSyncHistory>> {
+  const result = await db
+    .prepare("SELECT * FROM sheet_sync_history")
+    .all<SheetSyncHistory>();
+
+  const history = new Map<string, SheetSyncHistory>();
+
+  for (const row of result.results) {
+    history.set(row.sheet_name, row);
+  }
+
+  return history;
+}
+
+/**
+ * 同期が必要なシートを判定（データハッシュベース）
+ */
+async function determineSheetsToSync(
+  db: D1Database,
+  apiKey: string,
+  spreadsheetId: string
+): Promise<string[]> {
+  // SHEET_MAPPINGに定義されている全シート名を取得
+  const allSheetNames = Object.keys(SHEET_MAPPING);
+
+  // 各シートのデータハッシュを取得
+  const sheetHashes = await fetchSheetHashes(
+    apiKey,
+    spreadsheetId,
+    allSheetNames
+  );
+
+  // 前回の同期履歴を取得
+  const syncHistory = await getSyncHistory(db);
+
+  const sheetsToSync: string[] = [];
+
+  for (const sheetName of allSheetNames) {
+    const currentHash = sheetHashes.get(sheetName);
+
+    if (!currentHash) {
+      console.log(`Sheet "${sheetName}": Failed to calculate hash (skipped)`);
+      continue;
+    }
+
+    const history = syncHistory.get(sheetName);
+
+    if (!history) {
+      // 初回同期
+      console.log(`Sheet "${sheetName}": First sync (will sync)`);
+      sheetsToSync.push(sheetName);
+    } else {
+      // 前回のハッシュ値と比較
+      if (currentHash !== history.data_hash) {
+        console.log(
+          `Sheet "${sheetName}": Data changed (hash mismatch, will sync)`
+        );
+        sheetsToSync.push(sheetName);
+      } else {
+        console.log(`Sheet "${sheetName}": No changes detected (skipped)`);
+      }
+    }
+  }
+
+  return sheetsToSync;
+}
+
+/**
+ * 同期履歴を更新（SheetDataのハッシュ値を使用）
+ */
+async function updateSyncHistory(
+  db: D1Database,
+  sheetsData: SheetData[]
+): Promise<void> {
+  const currentTime = new Date().toISOString();
+
+  for (const sheet of sheetsData) {
+    // UPSERT (INSERT OR REPLACE)
+    await db
+      .prepare(
+        `INSERT OR REPLACE INTO sheet_sync_history (sheet_name, data_hash, last_synced_at) VALUES (?, ?, ?)`
+      )
+      .bind(sheet.sheetName, sheet.dataHash, currentTime)
+      .run();
+
+    console.log(
+      `Updated sync history for sheet "${
+        sheet.sheetName
+      }" (hash: ${sheet.dataHash.substring(0, 16)}...)`
+    );
+  }
+}
+
+/**
+ * Google SheetsからD1データベースに同期（シート名指定版）
  */
 export async function syncSheetsToD1(
   env: Env,
@@ -242,6 +427,9 @@ export async function syncSheetsToD1(
     // D1データベースに同期
     await syncToD1(env.DB, sheetsData);
 
+    // 同期履歴を更新
+    await updateSyncHistory(env.DB, sheetsData);
+
     // 統計情報を作成
     const totalQuestions = sheetsData.reduce(
       (sum, sheet) => sum + sheet.questions.length,
@@ -270,6 +458,56 @@ export async function syncSheetsToD1(
     return {
       success: false,
       message: "Sync failed",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
+ * Google SheetsからD1データベースに同期（自動差分検出版）
+ * 前回の同期から変更があったシートのみを自動的に同期します
+ */
+export async function syncSheetsToD1Auto(env: Env): Promise<SyncResult> {
+  try {
+    // 環境変数の検証
+    if (!env.GOOGLE_SHEETS_API_KEY || !env.GOOGLE_SPREADSHEET_ID) {
+      return {
+        success: false,
+        message: "Missing required environment variables",
+        error: "GOOGLE_SHEETS_API_KEY and GOOGLE_SPREADSHEET_ID must be set",
+      };
+    }
+
+    console.log("Starting auto-differential Google Sheets sync...");
+
+    // 同期が必要なシートを判定
+    const sheetsToSync = await determineSheetsToSync(
+      env.DB,
+      env.GOOGLE_SHEETS_API_KEY,
+      env.GOOGLE_SPREADSHEET_ID
+    );
+
+    if (sheetsToSync.length === 0) {
+      return {
+        success: true,
+        message: "No sheets to sync (all sheets are up to date)",
+        stats: {
+          sheetsProcessed: 0,
+          totalQuestions: 0,
+          details: [],
+        },
+      };
+    }
+
+    console.log(`Sheets to sync: ${sheetsToSync.join(", ")}`);
+
+    // 指定されたシートを同期
+    return await syncSheetsToD1(env, sheetsToSync);
+  } catch (error) {
+    console.error("Auto-differential sync failed:", error);
+    return {
+      success: false,
+      message: "Auto-differential sync failed",
       error: error instanceof Error ? error.message : String(error),
     };
   }
