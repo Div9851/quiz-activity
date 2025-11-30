@@ -612,7 +612,7 @@ export class GameRoom {
 
     const answerReading = this.gameState.currentQuestion.answerReading;
     const firstChar = answerReading[0];
-    const options = this.generateCharacterOptions(firstChar);
+    const options = this.generateCharacterOptions(firstChar, 0);
 
     this.gameState.characterSelection = {
       charIndex: 0,
@@ -668,7 +668,10 @@ export class GameRoom {
 
     // 次の文字の選択肢を生成
     const nextChar = answerReading[newSelectedChars.length];
-    const nextOptions = this.generateCharacterOptions(nextChar);
+    const nextOptions = this.generateCharacterOptions(
+      nextChar,
+      newSelectedChars.length
+    );
 
     this.gameState.characterSelection = {
       charIndex: newSelectedChars.length,
@@ -730,13 +733,15 @@ export class GameRoom {
     this.transitionToResult();
   }
 
-  private generateCharacterOptions(correctChar: string): string[] {
+  private generateCharacterOptions(
+    correctChar: string,
+    charIndex: number
+  ): string[] {
     if (!this.gameState.currentQuestion) {
       return [];
     }
 
     const question = this.gameState.currentQuestion;
-    const charIndex = this.gameState.characterSelection?.charIndex ?? 0;
 
     // 誤答選択肢のSetを作成（正答を除く、最大3つ）
     const wrongCharsSet = new Set<string>();
