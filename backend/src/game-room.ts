@@ -876,7 +876,18 @@ export class GameRoom {
     return {
       roomId: this.gameState.roomId,
       state: this.gameState.state,
-      players: Array.from(this.gameState.players.values()),
+      players: Array.from(this.gameState.players.values()).sort((a, b) => {
+        // 失格者を後ろに
+        if (a.isDisqualified !== b.isDisqualified) {
+          return a.isDisqualified ? 1 : -1;
+        }
+        // 正答数で降順ソート
+        if (a.correctCount !== b.correctCount) {
+          return b.correctCount - a.correctCount;
+        }
+        // 同点の場合、誤答数で昇順ソート
+        return a.wrongCount - b.wrongCount;
+      }),
       hostId: this.gameState.hostId,
       settings: this.gameState.settings,
       currentQuestion: this.gameState.currentQuestion,
