@@ -745,13 +745,13 @@ export class GameRoom {
 
   private getCharacterType(
     char: string
-  ): "katakana" | "hiragana" | "alphabet" | "number" | "other" {
+  ): "katakana" | "hiragana" | "lower" | "upper" | "number" | "other" {
     const code = char.charCodeAt(0);
 
     if (code >= 0x30a0 && code <= 0x30ff) return "katakana"; // カタカナ
     if (code >= 0x3040 && code <= 0x309f) return "hiragana"; // ひらがな
-    if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a))
-      return "alphabet"; // A-Z, a-z
+    if (code >= 0x41 && code <= 0x5a) return "upper"; // A-Z
+    if (code >= 0x61 && code <= 0x7a) return "lower"; // a-z
     if (code >= 0x30 && code <= 0x39) return "number"; // 0-9
 
     return "other";
@@ -767,7 +767,9 @@ export class GameRoom {
         return "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん".split(
           ""
         );
-      case "alphabet":
+      case "lower":
+        return "abcdefghijklmnopqrstuvwxyz".split("");
+      case "upper":
         return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
       case "number":
         return "0123456789".split("");
