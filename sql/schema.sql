@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS questions (
   question_text TEXT NOT NULL,       -- 問題文
   answer TEXT NOT NULL,               -- 正解（表示用）
   answer_reading TEXT NOT NULL,       -- 正解の読み（カタカナ、ひらがな等）
+  wrong_answers TEXT,                 -- 誤答選択肢（カンマ区切り、NULL許可）
   question_set_id INTEGER NOT NULL,  -- 問題セットID
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (question_set_id) REFERENCES question_sets(id)

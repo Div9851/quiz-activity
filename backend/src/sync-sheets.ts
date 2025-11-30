@@ -10,6 +10,7 @@ interface QuestionRow {
   questionText: string;
   answer: string;
   answerReading: string;
+  wrongAnswers?: string; // カンマ区切りの誤答選択肢（オプション）
 }
 
 interface SheetData {
@@ -55,10 +56,10 @@ async function fetchSheetsData(
 
   for (const sheetName of targetSheetNames) {
     try {
-      // Google Sheets API v4 を直接呼び出し
+      // Google Sheets API v4 を直接呼び出し（D列まで取得）
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(
         sheetName
-      )}!A:C?key=${apiKey}`;
+      )}!A:D?key=${apiKey}`;
 
       const response = await fetch(url);
 
@@ -85,11 +86,18 @@ async function fetchSheetsData(
       for (const row of dataRows) {
         // 3列すべてが存在し、空でないことを確認
         if (row.length >= 3 && row[0] && row[1] && row[2]) {
-          questions.push({
+          const question: QuestionRow = {
             questionText: String(row[0]).trim(),
             answer: String(row[1]).trim(),
             answerReading: String(row[2]).trim(),
-          });
+          };
+
+          // D列（誤答選択肢）がある場合は追加
+          if (row.length >= 4 && row[3] && String(row[3]).trim()) {
+            question.wrongAnswers = String(row[3]).trim();
+          }
+
+          questions.push(question);
         }
       }
 
@@ -181,24 +189,25 @@ async function syncToD1(
   // questionsを挿入
   for (const sheet of sheetsData) {
     // 新しいデータを挿入（バッチ処理）
-    const batchSize = 25;
+    const batchSize = 20;
     for (let i = 0; i < sheet.questions.length; i += batchSize) {
       const batch = sheet.questions.slice(i, i + batchSize);
 
       // バッチINSERT文を構築
-      const placeholders = batch.map(() => "(?, ?, ?, ?)").join(", ");
-      const values: (string | number)[] = [];
+      const placeholders = batch.map(() => "(?, ?, ?, ?, ?)").join(", ");
+      const values: (string | number | null)[] = [];
 
       for (const q of batch) {
         values.push(
           q.questionText,
           q.answer,
           q.answerReading,
+          q.wrongAnswers || null,
           sheet.questionSetId
         );
       }
 
-      const sql = `INSERT INTO questions (question_text, answer, answer_reading, question_set_id) VALUES ${placeholders}`;
+      const sql = `INSERT INTO questions (question_text, answer, answer_reading, wrong_answers, question_set_id) VALUES ${placeholders}`;
 
       await db
         .prepare(sql)
@@ -256,10 +265,10 @@ async function fetchSheetHashes(
 
   for (const sheetName of sheetNames) {
     try {
-      // シートデータを取得
+      // シートデータを取得（D列まで取得）
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(
         sheetName
-      )}!A:C?key=${apiKey}`;
+      )}!A:D?key=${apiKey}`;
 
       const response = await fetch(url);
 

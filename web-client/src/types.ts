@@ -68,6 +68,7 @@ export type Question = {
   text: string; // 問題文
   answer: string; // 正解（表示用）
   answerReading: string; // 正解の読み（カタカナ、ひらがな等）
+  wrongAnswers?: string[]; // 誤答選択肢の読み（配列）
   questionSetId: number; // 問題セットID
   buzzedAtCharCount?: number; // 早押しされた時点の文字数（ANSWERING状態で使用）
 };

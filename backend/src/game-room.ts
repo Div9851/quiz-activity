@@ -329,7 +329,7 @@ export class GameRoom {
     // 問題詳細を取得
     try {
       const result = await this.env.DB.prepare(
-        "SELECT id, question_text, answer, answer_reading, question_set_id FROM questions WHERE id = ?"
+        "SELECT id, question_text, answer, answer_reading, wrong_answers, question_set_id FROM questions WHERE id = ?"
       )
         .bind(questionId)
         .first();
@@ -339,11 +339,18 @@ export class GameRoom {
         return;
       }
 
+      // 誤答選択肢をカンマ区切りで配列に変換
+      const wrongAnswersStr = result.wrong_answers as string | null;
+      const wrongAnswers = wrongAnswersStr
+        ? wrongAnswersStr.split(",").map((s) => s.trim())
+        : undefined;
+
       this.gameState.currentQuestion = {
         id: result.id as number,
         text: result.question_text as string,
         answer: result.answer as string,
         answerReading: result.answer_reading as string,
+        wrongAnswers,
         questionSetId: result.question_set_id as number,
       };
 
@@ -724,21 +731,56 @@ export class GameRoom {
   }
 
   private generateCharacterOptions(correctChar: string): string[] {
-    // 文字種を判定
-    const charType = this.getCharacterType(correctChar);
+    if (!this.gameState.currentQuestion) {
+      return [];
+    }
 
-    // 文字種ごとの候補リスト
-    const candidates = this.getCharacterCandidates(charType);
+    const question = this.gameState.currentQuestion;
+    const charIndex = this.gameState.characterSelection?.charIndex ?? 0;
 
-    // 正解文字を除外
-    const wrongCandidates = candidates.filter((c) => c !== correctChar);
+    // 誤答選択肢のSetを作成（正答を除く、最大3つ）
+    const wrongCharsSet = new Set<string>();
 
-    // ランダムに3つ選択
-    const shuffled = wrongCandidates.sort(() => Math.random() - 0.5);
-    const wrong3 = shuffled.slice(0, 3);
+    // 問題に誤答選択肢が設定されている場合、それを使用
+    if (question.wrongAnswers && question.wrongAnswers.length > 0) {
+      for (const wrongAnswer of question.wrongAnswers) {
+        // n文字目が存在し、正答と異なる場合のみ追加
+        if (
+          wrongAnswer.length > charIndex &&
+          wrongAnswer[charIndex] !== correctChar
+        ) {
+          wrongCharsSet.add(wrongAnswer[charIndex]);
+          // 3つ集まったらループを抜ける
+          if (wrongCharsSet.size >= 3) {
+            break;
+          }
+        }
+      }
+    }
 
-    // 正解文字と合わせて4つ、シャッフル
-    const options = [...wrong3, correctChar].sort(() => Math.random() - 0.5);
+    // 3つ未満の場合、不足分をランダム生成で補完
+    if (wrongCharsSet.size < 3) {
+      const charType = this.getCharacterType(correctChar);
+      const candidates = this.getCharacterCandidates(charType);
+
+      // 正答と既存の誤答を除外
+      const availableCandidates = candidates.filter(
+        (c) => c !== correctChar && !wrongCharsSet.has(c)
+      );
+
+      // シャッフルして必要な数だけ追加
+      const shuffled = availableCandidates.sort(() => Math.random() - 0.5);
+      const needed = 3 - wrongCharsSet.size;
+
+      for (let i = 0; i < needed && i < shuffled.length; i++) {
+        wrongCharsSet.add(shuffled[i]);
+      }
+    }
+
+    // 正答を加えて4択を作成し、シャッフル
+    const options = [...Array.from(wrongCharsSet), correctChar].sort(
+      () => Math.random() - 0.5
+    );
 
     return options;
   }
