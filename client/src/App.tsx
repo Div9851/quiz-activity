@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { motion } from "framer-motion";
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 import { useGameWebSocket } from "./hooks/useGameWebSocket";
 import { useProgressiveText } from "./hooks/useProgressiveText";
@@ -406,8 +407,12 @@ function App() {
           }}
         >
           {gameState.players.map((player) => (
-            <div
+            <motion.div
               key={player.userId}
+              layout
+              transition={{
+                layout: { duration: 0.3, ease: "easeInOut" },
+              }}
               style={{
                 display: "flex",
                 flexDirection: "column",
@@ -443,7 +448,7 @@ function App() {
                   ✓{player.correctCount} ✗{player.wrongCount}
                 </span>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>

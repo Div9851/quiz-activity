@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { motion } from "framer-motion";
 import { useGameWebSocket } from "./hooks/useGameWebSocket";
 import { useProgressiveText } from "./hooks/useProgressiveText";
 import { GameSettingsPanel } from "./components/GameSettings";
@@ -172,6 +173,10 @@ function App() {
   const [usernameInput, setUsernameInput] = useState(
     () => getStoredUsername() || ""
   );
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    const stored = localStorage.getItem("quiz-sound-enabled");
+    return stored !== "false"; // デフォルトはtrue
+  });
 
   // ユーザーIDを取得（初回レンダリング時のみ）
   const [userId] = useState(() => getUserId());
@@ -228,8 +233,17 @@ function App() {
     prevStateRef.current = currentState;
   }, [gameState, gameState?.state, gameState?.lastResult?.status]);
 
+  // 音声ON/OFFを切り替える関数
+  const toggleSound = () => {
+    const newValue = !soundEnabled;
+    setSoundEnabled(newValue);
+    localStorage.setItem("quiz-sound-enabled", String(newValue));
+  };
+
   // 音声再生関数
   const playSound = (state: GameState, resultStatus?: AnswerResultStatus) => {
+    if (!soundEnabled) return; // 音声OFFなら何もしない
+
     let soundFile: string | null = null;
 
     switch (state) {
@@ -414,6 +428,34 @@ function App() {
         margin: "0 auto",
       }}
     >
+      {/* 音声ON/OFFトグルボタン */}
+      <div
+        style={{
+          position: "fixed",
+          top: "10px",
+          right: "10px",
+          zIndex: 9999,
+        }}
+      >
+        <button
+          onClick={toggleSound}
+          style={{
+            padding: "8px 12px",
+            fontSize: "20px",
+            cursor: "pointer",
+            backgroundColor: soundEnabled ? "#4ade80" : "#666",
+            color: "white",
+            border: "none",
+            borderRadius: "8px",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+            transition: "all 0.2s",
+          }}
+          title={soundEnabled ? "音声ON" : "音声OFF"}
+        >
+          {soundEnabled ? "🔊" : "🔇"}
+        </button>
+      </div>
+
       {gameState.state === "WAITING" && <h1>早押しクイズ</h1>}
 
       {/* プレイヤーリスト */}
@@ -446,8 +488,12 @@ function App() {
           }}
         >
           {gameState.players.map((player) => (
-            <div
+            <motion.div
               key={player.userId}
+              layout
+              transition={{
+                layout: { duration: 0.3, ease: "easeInOut" },
+              }}
               style={{
                 display: "flex",
                 flexDirection: "column",
@@ -483,7 +529,7 @@ function App() {
                   ✓{player.correctCount} ✗{player.wrongCount}
                 </span>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>

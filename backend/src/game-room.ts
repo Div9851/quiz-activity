@@ -288,9 +288,6 @@ export class GameRoom {
         query += ` WHERE question_set_id != ${getQuestionSetId("クソ問")}`;
       }
 
-      query += " ORDER BY RANDOM() LIMIT ?";
-      bindings.push(this.gameState.settings.maxQuestions);
-
       const result = await this.env.DB.prepare(query)
         .bind(...bindings)
         .all();
@@ -301,9 +298,10 @@ export class GameRoom {
       }
 
       // 問題IDキューを作成
-      this.gameState.questionQueue = result.results.map(
-        (row) => row.id as number
-      );
+      this.gameState.questionQueue = result.results
+        .map((row) => row.id as number)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, this.gameState.settings.maxQuestions);
       this.gameState.questionCount = 0;
 
       // 最初の問題へ
